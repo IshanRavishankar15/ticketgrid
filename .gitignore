@@ -1,0 +1,28 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+*.tsbuildinfo
+out/
+npm-debug.log*
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+Thumbs.db

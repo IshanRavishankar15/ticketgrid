@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build application images
+        run: docker compose build backend frontend
+      - name: Start the development stack
+        run: docker compose up --build -d --wait --wait-timeout 180
+      - name: Check Django configuration
+        run: docker compose exec -T backend python manage.py check
+      - name: Run backend tests
+        run: docker compose exec -T backend pytest -q
+      - name: Lint backend
+        run: docker compose exec -T backend ruff check .
+      - name: Lint frontend
+        run: docker compose exec -T frontend npm run lint
+      - name: Check frontend formatting
+        run: docker compose exec -T frontend npm run format:check
+      - name: Type-check frontend
+        run: docker compose exec -T frontend npm run typecheck
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
