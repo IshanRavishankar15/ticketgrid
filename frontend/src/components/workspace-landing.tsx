@@ -204,17 +204,25 @@ function OrganizationOverviewContent({ slug }: { slug: string }) {
           Your service desk is ready for your team
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-          Organization access, memberships, and teams are set up. Ticket
-          workflows will live here as the service desk takes shape.
+          Track incoming requests, route work to a teammate, and keep every
+          service request moving.
         </p>
-        {organization.role === "org_admin" && (
+        <div className="mt-5 flex flex-wrap gap-3">
           <Link
-            className="mt-5 inline-flex rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-            href={`/workspace/${slug}/settings`}
+            className="inline-flex rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            href={`/workspace/${slug}/tickets`}
           >
-            Invite teammates
+            Open ticket queue
           </Link>
-        )}
+          {organization.role === "org_admin" && (
+            <Link
+              className="inline-flex rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-indigo-300"
+              href={`/workspace/${slug}/settings`}
+            >
+              Invite teammates
+            </Link>
+          )}
+        </div>
       </section>
     </WorkspaceFrame>
   );

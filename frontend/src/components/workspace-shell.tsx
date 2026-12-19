@@ -118,6 +118,12 @@ export function WorkspaceFrame({
                 Overview
               </Link>
               <Link
+                className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname.startsWith(`/workspace/${slug}/tickets`) ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
+                href={`/workspace/${slug}/tickets`}
+              >
+                Tickets
+              </Link>
+              <Link
                 className="block rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-white"
                 href={`/workspace/${slug}/settings`}
               >

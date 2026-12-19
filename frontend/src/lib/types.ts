@@ -36,6 +36,43 @@ export type TeamMember = {
   added_at: string;
 };
 
+export type TicketStatus =
+  | "new"
+  | "open"
+  | "in_progress"
+  | "waiting_for_customer"
+  | "resolved"
+  | "closed";
+export type TicketPriority = "low" | "normal" | "high" | "urgent";
+export type Ticket = {
+  id: number;
+  key: string;
+  title: string;
+  description: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  category: number | null;
+  category_name: string | null;
+  requester: number;
+  requester_name: string;
+  requester_email: string;
+  assignee: number | null;
+  assignee_name: string | null;
+  assignee_email: string | null;
+  team: number | null;
+  team_name: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+};
+export type TicketCategory = { id: number; name: string; is_active: boolean };
+export type TicketPage = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: Ticket[];
+};
+
 export type Invitation = {
   id: number;
   email: string;
