@@ -54,6 +54,7 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/2
     volumes:
       - ./backend:/app
+      - ticketgrid_media:/app/media
     ports:
       - "8000:8000"
     depends_on:
@@ -138,3 +139,4 @@ volumes:
   redis_data:
   frontend_node_modules:
   frontend_next_data:
+  ticketgrid_media:

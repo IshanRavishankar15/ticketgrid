@@ -1,11 +1,25 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import close_old_connections, connection, connections
 from django.urls import reverse
 from rest_framework.test import APIClient
 
 from accounts.models import User
 from organizations.models import Membership, MembershipRole, Team
 from organizations.services import create_organization
-from tickets.models import Ticket, TicketCategory, TicketPriority, TicketStatus
+from tickets.models import (
+    Notification,
+    Ticket,
+    TicketActivity,
+    TicketCategory,
+    TicketComment,
+    TicketPriority,
+    TicketStatus,
+    WorkflowTransition,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -89,6 +103,9 @@ def test_requester_creates_and_lists_only_their_own_tickets(ticket_context):
     assert created.status_code == 201
     assert created.data["requester"] == requester.id
     assert created.data["status"] == TicketStatus.NEW
+    assert TicketActivity.objects.filter(
+        ticket_id=created.data["id"], action="created"
+    ).exists()
 
 
 def test_agent_can_filter_and_update_ticket_and_requester_cannot_mutate(ticket_context):
@@ -113,7 +130,11 @@ def test_agent_can_filter_and_update_ticket_and_requester_cannot_mutate(ticket_c
     assert response.data["results"][0]["key"] == f"TG-{ticket.id:06d}"
     updated = client.patch(
         reverse("ticket-detail", args=[org.slug, ticket.id]),
-        {"status": TicketStatus.IN_PROGRESS, "assignee": agent.id},
+        {
+            "status": TicketStatus.IN_PROGRESS,
+            "assignee": agent.id,
+            "expected_version": ticket.version,
+        },
         format="json",
     )
     assert updated.status_code == 200
@@ -124,7 +145,7 @@ def test_agent_can_filter_and_update_ticket_and_requester_cannot_mutate(ticket_c
     assert (
         client.patch(
             reverse("ticket-detail", args=[org.slug, ticket.id]),
-            {"title": "Overwritten"},
+            {"title": "Overwritten", "expected_version": ticket.version},
             format="json",
         ).status_code
         == 403
@@ -158,7 +179,7 @@ def test_ticket_and_related_data_are_scoped_to_active_organization(ticket_contex
     )
     response = client.patch(
         reverse("ticket-detail", args=[org.slug, ticket.id]),
-        {"team": foreign_team.id},
+        {"team": foreign_team.id, "expected_version": ticket.version},
         format="json",
     )
     assert response.status_code == 400
@@ -184,8 +205,218 @@ def test_category_validation_and_archiving(ticket_context):
         reverse("ticket-categories", args=[org.slug]), {"name": "access"}, format="json"
     )
     assert duplicate.status_code == 400
-    archived = client.delete(reverse("ticket-detail", args=[org.slug, ticket.id]))
+    archived = client.delete(
+        reverse("ticket-detail", args=[org.slug, ticket.id]),
+        {"expected_version": ticket.version},
+        format="json",
+    )
     assert archived.status_code == 204
     assert Ticket.objects.filter(pk=ticket.id, archived_at__isnull=False).exists()
     category.refresh_from_db()
     assert category.is_active
+
+
+def test_stale_ticket_edit_returns_conflict_without_overwriting_data(ticket_context):
+    (
+        admin,
+        _requester,
+        _agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    client = APIClient()
+    client.force_authenticate(admin)
+    first = client.patch(
+        reverse("ticket-detail", args=[org.slug, ticket.id]),
+        {"title": "Updated by first editor", "expected_version": 1},
+        format="json",
+    )
+    stale = client.patch(
+        reverse("ticket-detail", args=[org.slug, ticket.id]),
+        {"title": "Lost update", "expected_version": 1},
+        format="json",
+    )
+    assert first.status_code == 200
+    assert first.data["version"] == 2
+    assert stale.status_code == 409
+    assert stale.data["current_version"] == 2
+    ticket.refresh_from_db()
+    assert ticket.title == "Updated by first editor"
+    assert ticket.version == 2
+    assert list(ticket.activities.values_list("action", flat=True)) == ["updated"]
+
+
+def test_workflow_rules_are_admin_configurable_and_role_enforced(ticket_context):
+    (
+        admin,
+        _requester,
+        agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    client = APIClient()
+    client.force_authenticate(admin)
+    rules = client.get(reverse("organization-workflow", args=[org.slug]))
+    assert rules.status_code == 200
+    assert rules.data
+    configured = [rule for rule in rules.data if rule["from_status"] != "new"]
+    saved = client.put(
+        reverse("organization-workflow", args=[org.slug]),
+        {"transitions": configured},
+        format="json",
+    )
+    assert saved.status_code == 200
+    assert not WorkflowTransition.objects.filter(
+        organization=org, from_status="new"
+    ).exists()
+    client.force_authenticate(agent)
+    blocked = client.patch(
+        reverse("ticket-detail", args=[org.slug, ticket.id]),
+        {"status": TicketStatus.IN_PROGRESS, "expected_version": ticket.version},
+        format="json",
+    )
+    assert blocked.status_code == 400
+    assert (
+        TicketActivity.objects.filter(ticket=ticket, action="transitioned").count() == 0
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_claim_has_exactly_one_winner(ticket_context):
+    assert connection.vendor == "postgresql", (
+        "Concurrent claim correctness must run against PostgreSQL."
+    )
+    (
+        _admin,
+        _requester,
+        agent,
+        other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    Membership.objects.create(
+        organization=org, user=other_admin, role=MembershipRole.AGENT
+    )
+    barrier = Barrier(2)
+
+    def attempt(user_id):
+        close_old_connections()
+        try:
+            user = User.objects.get(pk=user_id)
+            client = APIClient()
+            client.force_authenticate(user)
+            barrier.wait(timeout=5)
+            result = client.post(
+                reverse("ticket-claim", args=[org.slug, ticket.id]), {}, format="json"
+            )
+            return result.status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt, [agent.id, other_admin.id]))
+
+    assert sorted(results) == [200, 409]
+    ticket.refresh_from_db()
+    assert ticket.assignee_id in {agent.id, other_admin.id}
+    assert ticket.version == 2
+    assert ticket.activities.filter(action="claimed").count() == 1
+
+
+def test_comments_internal_notes_mentions_and_notifications_are_scoped(ticket_context):
+    admin, requester, agent, _other_admin, org, other_org, _team, _category, ticket = (
+        ticket_context
+    )
+    client = APIClient()
+    client.force_authenticate(agent)
+    public = client.post(
+        reverse("ticket-comments", args=[org.slug, ticket.id]),
+        {"body": "I am investigating this.", "mentioned_user_ids": [requester.id]},
+        format="json",
+    )
+    assert public.status_code == 201
+    assert Notification.objects.filter(
+        recipient=requester, comment_id=public.data["id"], kind="mention"
+    ).exists()
+    note = client.post(
+        reverse("ticket-comments", args=[org.slug, ticket.id]),
+        {"body": "Check the access logs.", "is_internal": True},
+        format="json",
+    )
+    assert note.status_code == 201
+    client.force_authenticate(requester)
+    comments = client.get(reverse("ticket-comments", args=[org.slug, ticket.id]))
+    assert comments.status_code == 200
+    assert [item["body"] for item in comments.data] == ["I am investigating this."]
+    activity = client.get(reverse("ticket-activity", args=[org.slug, ticket.id]))
+    assert all(item["action"] != "internal_note" for item in activity.data)
+    denied = client.post(
+        reverse("ticket-comments", args=[org.slug, ticket.id]),
+        {"body": "Can I write this internally?", "is_internal": True},
+        format="json",
+    )
+    assert denied.status_code == 403
+    assert TicketComment.objects.filter(ticket=ticket).count() == 2
+    assert (
+        client.get(
+            reverse("ticket-comments", args=[other_org.slug, ticket.id])
+        ).status_code
+        == 404
+    )
+    inbox = client.get(reverse("notifications", args=[org.slug]))
+    assert inbox.status_code == 200
+    read = client.post(
+        reverse("notification-read", args=[org.slug, inbox.data[0]["id"]]),
+        {},
+        format="json",
+    )
+    assert read.status_code == 200
+    assert read.data["read_at"] is not None
+
+
+def test_comment_upload_is_persisted_and_invalid_upload_rejected(ticket_context):
+    (
+        _admin,
+        _requester,
+        agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    client = APIClient()
+    client.force_authenticate(agent)
+    upload = SimpleUploadedFile(
+        "trace.txt", b"Connection timed out", content_type="text/plain"
+    )
+    response = client.post(
+        reverse("ticket-comments", args=[org.slug, ticket.id]),
+        {"body": "Attached a trace.", "attachments": [upload]},
+        format="multipart",
+    )
+    assert response.status_code == 201
+    assert response.data["attachments"][0]["original_name"] == "trace.txt"
+    assert response.data["attachments"][0]["size"] == len(b"Connection timed out")
+    download = client.get(response.data["attachments"][0]["url"])
+    assert download.status_code == 200
+    assert download["Content-Disposition"].startswith("attachment;")
+    bad = SimpleUploadedFile("payload.html", b"<script>", content_type="text/html")
+    rejected = client.post(
+        reverse("ticket-comments", args=[org.slug, ticket.id]),
+        {"body": "Bad upload.", "attachments": [bad]},
+        format="multipart",
+    )
+    assert rejected.status_code == 400

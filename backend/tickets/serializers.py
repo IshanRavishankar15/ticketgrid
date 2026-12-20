@@ -2,7 +2,15 @@ from rest_framework import serializers
 
 from organizations.models import Membership, MembershipRole
 
-from .models import Ticket, TicketCategory, TicketStatus
+from .models import (
+    Notification,
+    Ticket,
+    TicketActivity,
+    TicketCategory,
+    TicketComment,
+    TicketStatus,
+    WorkflowTransition,
+)
 
 
 class TicketCategorySerializer(serializers.ModelSerializer):
@@ -45,6 +53,9 @@ class TicketSerializer(serializers.ModelSerializer):
     team_name = serializers.CharField(
         source="team.name", read_only=True, allow_null=True
     )
+    expected_version = serializers.IntegerField(
+        write_only=True, required=False, min_value=1
+    )
 
     class Meta:
         model = Ticket
@@ -68,6 +79,8 @@ class TicketSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "resolved_at",
+            "version",
+            "expected_version",
         ]
         read_only_fields = [
             "id",
@@ -82,6 +95,7 @@ class TicketSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "resolved_at",
+            "version",
         ]
         extra_kwargs = {"description": {"trim_whitespace": False}}
 
@@ -101,35 +115,21 @@ class TicketSerializer(serializers.ModelSerializer):
 
     def validate_status(self, value):
         current = self.instance.status if self.instance else TicketStatus.NEW
-        transitions = {
-            TicketStatus.NEW: {
-                TicketStatus.OPEN,
-                TicketStatus.IN_PROGRESS,
-                TicketStatus.CLOSED,
-            },
-            TicketStatus.OPEN: {
-                TicketStatus.IN_PROGRESS,
-                TicketStatus.WAITING_FOR_CUSTOMER,
-                TicketStatus.RESOLVED,
-                TicketStatus.CLOSED,
-            },
-            TicketStatus.IN_PROGRESS: {
-                TicketStatus.OPEN,
-                TicketStatus.WAITING_FOR_CUSTOMER,
-                TicketStatus.RESOLVED,
-                TicketStatus.CLOSED,
-            },
-            TicketStatus.WAITING_FOR_CUSTOMER: {
-                TicketStatus.OPEN,
-                TicketStatus.IN_PROGRESS,
-                TicketStatus.RESOLVED,
-                TicketStatus.CLOSED,
-            },
-            TicketStatus.RESOLVED: {TicketStatus.OPEN, TicketStatus.CLOSED},
-            TicketStatus.CLOSED: {TicketStatus.OPEN},
-        }
-        if value != current and value not in transitions[current]:
-            raise serializers.ValidationError("That status transition is not allowed.")
+        if value != current:
+            membership = self.context["membership"]
+            transition = WorkflowTransition.objects.filter(
+                organization=self.context["organization"],
+                from_status=current,
+                to_status=value,
+            ).first()
+            if transition is None:
+                raise serializers.ValidationError(
+                    "That status transition is not allowed by this workspace."
+                )
+            if membership.role not in transition.allowed_roles:
+                raise serializers.ValidationError(
+                    "Your role cannot make that status transition."
+                )
         return value
 
     def validate_category(self, category):
@@ -177,3 +177,120 @@ class TicketSerializer(serializers.ModelSerializer):
 class TicketCreateSerializer(TicketSerializer):
     class Meta(TicketSerializer.Meta):
         read_only_fields = TicketSerializer.Meta.read_only_fields + ["status"]
+
+
+class WorkflowTransitionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkflowTransition
+        fields = ["from_status", "to_status", "allowed_roles"]
+
+    def validate(self, attrs):
+        if attrs.get("from_status") == attrs.get("to_status"):
+            raise serializers.ValidationError("A transition must change the status.")
+        roles = attrs.get("allowed_roles", [])
+        valid_roles = {
+            choice
+            for choice, _label in MembershipRole.choices
+            if choice != MembershipRole.REQUESTER
+        }
+        if (
+            not roles
+            or len(set(roles)) != len(roles)
+            or not set(roles).issubset(valid_roles)
+        ):
+            raise serializers.ValidationError(
+                {"allowed_roles": "Choose one or more support roles."}
+            )
+        return attrs
+
+
+class WorkflowUpdateSerializer(serializers.Serializer):
+    transitions = WorkflowTransitionSerializer(many=True)
+
+    def validate_transitions(self, transitions):
+        pairs = [(item["from_status"], item["to_status"]) for item in transitions]
+        if len(pairs) != len(set(pairs)):
+            raise serializers.ValidationError("Each status pair can appear only once.")
+        return transitions
+
+
+class TicketActivitySerializer(serializers.ModelSerializer):
+    actor_name = serializers.CharField(
+        source="actor.display_name", read_only=True, allow_null=True
+    )
+
+    class Meta:
+        model = TicketActivity
+        fields = ["id", "action", "changes", "actor_name", "created_at"]
+
+
+class TicketAttachmentSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        from .models import TicketAttachment
+
+        model = TicketAttachment
+        fields = ["id", "original_name", "content_type", "size", "url", "uploaded_at"]
+
+    def get_url(self, obj):
+        request = self.context.get("request")
+        from django.urls import reverse
+
+        path = reverse(
+            "ticket-attachment-download",
+            kwargs={
+                "slug": self.context["slug"],
+                "attachment_id": obj.id,
+            },
+        )
+        return request.build_absolute_uri(path) if request else path
+
+
+class TicketCommentSerializer(serializers.ModelSerializer):
+    author_name = serializers.CharField(source="author.display_name", read_only=True)
+    attachments = TicketAttachmentSerializer(many=True, read_only=True)
+    mentioned_user_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), write_only=True, required=False
+    )
+
+    class Meta:
+        model = TicketComment
+        fields = [
+            "id",
+            "author",
+            "author_name",
+            "body",
+            "is_internal",
+            "mentions",
+            "mentioned_user_ids",
+            "attachments",
+            "created_at",
+        ]
+        read_only_fields = ["id", "author", "mentions", "attachments", "created_at"]
+
+    def validate_body(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Write a comment before posting.")
+        return value
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    ticket_key = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "kind",
+            "message",
+            "ticket",
+            "ticket_key",
+            "created_at",
+            "read_at",
+        ]
+        read_only_fields = fields
+
+    def get_ticket_key(self, obj):
+        return f"TG-{obj.ticket_id:06d}"

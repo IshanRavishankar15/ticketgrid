@@ -8,6 +8,7 @@ from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
+from tickets.services import seed_workflow_transitions
 
 from .models import Invitation, Membership, MembershipRole, Organization
 
@@ -23,6 +24,7 @@ def create_organization(*, name, creator, role=MembershipRole.ORG_ADMIN):
         name=name.strip(), slug=organization_slug(name), created_by=creator
     )
     Membership.objects.create(organization=organization, user=creator, role=role)
+    seed_workflow_transitions(organization)
     return organization
 
 

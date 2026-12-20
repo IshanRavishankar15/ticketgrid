@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 
 import { api, ApiError } from "@/lib/api";
-import type { CurrentUser } from "@/lib/types";
+import type { CurrentUser, Notification } from "@/lib/types";
 import { Loading } from "@/components/feedback";
 
 export function useCurrentUser() {
@@ -53,6 +53,21 @@ export function WorkspaceFrame({
   const selected = user?.organizations.find(
     (organization) => organization.slug === slug,
   );
+  const notifications = useQuery({
+    queryKey: ["notifications", slug],
+    queryFn: () => api<Notification[]>(`/api/orgs/${slug}/notifications/`),
+    enabled: Boolean(selected),
+    refetchInterval: 30000,
+  });
+  const markRead = useMutation({
+    mutationFn: (id: number) =>
+      api<Notification>(`/api/orgs/${slug}/notifications/${id}/read/`, {
+        method: "POST",
+        body: "{}",
+      }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["notifications", slug] }),
+  });
 
   return (
     <div className="min-h-screen bg-[#f7f8fc] text-slate-900">
@@ -91,6 +106,40 @@ export function WorkspaceFrame({
           )}
         </div>
         <div className="flex items-center gap-3">
+          {selected && (
+            <details className="relative">
+              <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600">
+                Notifications
+                {notifications.data?.some((item) => !item.read_at) ? " •" : ""}
+              </summary>
+              <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Recent activity
+                </p>
+                {notifications.data?.length ? (
+                  notifications.data.slice(0, 8).map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/workspace/${slug}/tickets/${item.ticket}`}
+                      onClick={() => {
+                        if (!item.read_at) markRead.mutate(item.id);
+                      }}
+                      className={`block rounded-lg px-3 py-2 text-sm hover:bg-slate-50 ${item.read_at ? "text-slate-500" : "font-medium text-slate-800"}`}
+                    >
+                      {item.message}
+                      <span className="mt-1 block text-xs text-slate-400">
+                        {new Date(item.created_at).toLocaleString()}
+                      </span>
+                    </Link>
+                  ))
+                ) : (
+                  <p className="px-3 py-3 text-sm text-slate-500">
+                    You’re all caught up.
+                  </p>
+                )}
+              </div>
+            </details>
+          )}
           <span className="hidden text-sm text-slate-600 sm:block">
             {user?.display_name}
           </span>
@@ -123,6 +172,14 @@ export function WorkspaceFrame({
               >
                 Tickets
               </Link>
+              {selected.role === "org_admin" && (
+                <Link
+                  className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname === `/workspace/${slug}/workflow` ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
+                  href={`/workspace/${slug}/workflow`}
+                >
+                  Workflow rules
+                </Link>
+              )}
               <Link
                 className="block rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-white"
                 href={`/workspace/${slug}/settings`}

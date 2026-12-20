@@ -1,6 +1,6 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 3: Core Ticket Management**.
+TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 5: Collaboration and Real-Time Updates**.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ Python, Node.js, PostgreSQL, Redis, and Celery run in containers; they do not ne
 3. Open the frontend at <http://localhost:3000>. The API is at <http://localhost:8000/api/health/> and its database/Redis readiness endpoint is <http://localhost:8000/api/ready/>.
 4. Stop the services with `docker compose down`. PostgreSQL and Redis data remain in named volumes. To remove local data intentionally, use `docker compose down -v`.
 
-The frontend and backend source directories are bind-mounted for hot reload. Django runs migrations on backend startup. Celery worker and Beat services are ready for the later SLA phase; no business tasks are scheduled yet.
+The frontend and backend source directories are bind-mounted for hot reload. Django runs migrations on backend startup. Celery worker and Beat services are ready for SLA processing in a later phase.
 
 ## Accounts and organizations
 
@@ -35,9 +35,17 @@ Open a workspace and select **Tickets** to create and manage service requests. T
 
 Ticket endpoints are under `/api/orgs/{slug}/tickets/` and categories under `/api/orgs/{slug}/categories/`. List requests return a paginated response with `count`, `next`, `previous`, and `results`.
 
+Ticket edits require the current `version` as `expected_version`. A stale update returns HTTP 409 with the current version. Claim requests use a PostgreSQL row lock so only one agent can claim an unassigned ticket. Each successful create, edit, claim, and archive writes a ticket activity record in the same transaction. Organization admins can replace allowed status transitions at `/api/orgs/{slug}/workflow/`; the workspace editor is available under **Workflow rules**. The backend test suite includes concurrent claim requests using separate connections against PostgreSQL.
+
+## Collaboration and real-time updates
+
+Ticket conversations support public comments and support-only internal notes. Requesters can read and write public comments on their own tickets; active support members can add internal notes. Comments can mention active workspace members and carry up to five PDF, text, PNG, or JPEG attachments (10 MB each). Attachments are stored under the persistent `ticketgrid_media` Docker volume and downloaded through an authenticated endpoint, with internal notes and other organizations excluded from requester access. In-app notifications are scoped to the recipient and organization and can be marked read.
+
+`GET` and `POST /api/orgs/{slug}/tickets/{id}/comments/` list or add comments. `GET /api/orgs/{slug}/notifications/` lists the current member's recent notifications, while `POST /api/orgs/{slug}/notifications/{id}/read/` marks one as read. Ticket WebSockets use `/ws/orgs/{slug}/tickets/{id}/`; the server checks the Django session, active organization membership, and requester ownership before accepting. Events contain only an event type so clients refetch authorized REST data. Events publish after commit; PostgreSQL remains the source of truth. The frontend reconnects and invalidates ticket, conversation, activity, and notification queries on events.
+
 ## Architecture
 
-The system uses a modular Django monolith with a Next.js App Router frontend. The browser calls Django REST Framework directly using session cookies and CSRF protection. Django serves HTTP through Daphne/ASGI and is prepared for Channels WebSockets. PostgreSQL is the source of truth; Redis backs Channels and Celery. Compose services share a private network and use health checks to gate startup.
+The system uses a modular Django monolith with a Next.js App Router frontend. The browser calls Django REST Framework directly using session cookies and CSRF protection. Django serves HTTP and authorized Channels WebSockets through Daphne/ASGI. PostgreSQL is the source of truth; Redis backs Channels and Celery. Compose services share a private network and use health checks to gate startup.
 
 ```mermaid
 flowchart LR
@@ -65,7 +73,7 @@ docker compose exec frontend npm run typecheck
 docker compose exec frontend npm run format:check
 ```
 
-The initial GitHub Actions workflow builds the container images, starts PostgreSQL and Redis, and runs Django checks, pytest, Ruff, frontend linting, formatting, and type checks. Ticket API and tenant-scope coverage is included in the backend suite.
+The initial GitHub Actions workflow builds the container images, starts PostgreSQL and Redis, and runs Django checks, pytest, Ruff, frontend linting, formatting, and type checks. Ticket API, workflow authorization, stale updates, concurrent claim, collaboration permissions, attachment handling, and WebSocket authorization/event delivery coverage is included in the backend suite.
 
 ## Configuration
 

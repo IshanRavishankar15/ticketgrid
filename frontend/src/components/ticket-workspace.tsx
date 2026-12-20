@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { InlineError, Loading } from "@/components/feedback";
@@ -11,15 +11,18 @@ import {
   WorkspaceGate,
   useCurrentUser,
 } from "@/components/workspace-shell";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import type {
   Member,
   Team,
   Ticket,
+  TicketActivity,
   TicketCategory,
+  TicketComment,
   TicketPage,
   TicketPriority,
   TicketStatus,
+  WorkflowTransition,
 } from "@/lib/types";
 
 const statuses: TicketStatus[] = [
@@ -404,6 +407,10 @@ function TicketDetailContent({
   const router = useRouter();
   const client = useQueryClient();
   const [error, setError] = useState("");
+  const [commentBody, setCommentBody] = useState("");
+  const [internalNote, setInternalNote] = useState(false);
+  const [mentionIds, setMentionIds] = useState<number[]>([]);
+  const [attachments, setAttachments] = useState<FileList | null>(null);
   const ticketQuery = useQuery({
     queryKey: ["ticket", slug, ticketId],
     queryFn: () => api<Ticket>(`/api/orgs/${slug}/tickets/${ticketId}/`),
@@ -424,6 +431,84 @@ function TicketDetailContent({
     queryFn: () => api<TicketCategory[]>(`/api/orgs/${slug}/categories/`),
     enabled: Boolean(support && organization),
   });
+  const workflow = useQuery({
+    queryKey: ["workflow", slug],
+    queryFn: () => api<WorkflowTransition[]>(`/api/orgs/${slug}/workflow/`),
+    enabled: Boolean(support && organization),
+  });
+  const activity = useQuery({
+    queryKey: ["ticket-activity", slug, ticketId],
+    queryFn: () =>
+      api<TicketActivity[]>(`/api/orgs/${slug}/tickets/${ticketId}/activity/`),
+    enabled: Boolean(organization),
+  });
+  const comments = useQuery({
+    queryKey: ["ticket-comments", slug, ticketId],
+    queryFn: () =>
+      api<TicketComment[]>(`/api/orgs/${slug}/tickets/${ticketId}/comments/`),
+    enabled: Boolean(organization),
+  });
+  useEffect(() => {
+    if (!organization) return;
+    const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+    const url = new URL(`/ws/orgs/${slug}/tickets/${ticketId}/`, base);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    let socket: WebSocket | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const connect = () => {
+      if (stopped) return;
+      socket = new WebSocket(url);
+      socket.onmessage = () => {
+        void client.invalidateQueries({ queryKey: ["ticket", slug, ticketId] });
+        void client.invalidateQueries({
+          queryKey: ["ticket-comments", slug, ticketId],
+        });
+        void client.invalidateQueries({
+          queryKey: ["ticket-activity", slug, ticketId],
+        });
+        void client.invalidateQueries({ queryKey: ["tickets", slug] });
+        void client.invalidateQueries({ queryKey: ["notifications", slug] });
+      };
+      socket.onclose = (event) => {
+        if (!stopped && event.code !== 4401 && event.code !== 4403)
+          retry = setTimeout(connect, 2000);
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      socket?.close();
+    };
+  }, [client, organization, slug, ticketId]);
+  const addComment = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.set("body", commentBody);
+      body.set("is_internal", String(internalNote));
+      body.set("mentioned_user_ids", JSON.stringify(mentionIds));
+      for (const file of Array.from(attachments ?? []))
+        body.append("attachments", file);
+      return api<TicketComment>(
+        `/api/orgs/${slug}/tickets/${ticketId}/comments/`,
+        { method: "POST", body },
+      );
+    },
+    onSuccess: () => {
+      setCommentBody("");
+      setMentionIds([]);
+      setAttachments(null);
+      setInternalNote(false);
+      void client.invalidateQueries({
+        queryKey: ["ticket-comments", slug, ticketId],
+      });
+      void client.invalidateQueries({
+        queryKey: ["ticket-activity", slug, ticketId],
+      });
+    },
+    onError: (reason) => setError(errorMessage(reason)),
+  });
   const update = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       api<Ticket>(`/api/orgs/${slug}/tickets/${ticketId}/`, {
@@ -433,19 +518,73 @@ function TicketDetailContent({
     onSuccess: (ticket) => {
       client.setQueryData(["ticket", slug, ticketId], ticket);
       void client.invalidateQueries({ queryKey: ["tickets", slug] });
+      void client.invalidateQueries({
+        queryKey: ["ticket-activity", slug, ticketId],
+      });
       setError("");
     },
-    onError: (reason) => setError(errorMessage(reason)),
+    onError: (reason) => {
+      setError(errorMessage(reason));
+      if (reason instanceof ApiError && reason.status === 409) {
+        void client.invalidateQueries({ queryKey: ["ticket", slug, ticketId] });
+      }
+    },
   });
   const archive = useMutation({
     mutationFn: () =>
-      api<void>(`/api/orgs/${slug}/tickets/${ticketId}/`, { method: "DELETE" }),
+      api<void>(`/api/orgs/${slug}/tickets/${ticketId}/`, {
+        method: "DELETE",
+        body: JSON.stringify({ expected_version: ticketQuery.data?.version }),
+      }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["tickets", slug] });
       router.push(`/workspace/${slug}/tickets`);
     },
+    onError: (reason) => {
+      setError(errorMessage(reason));
+      if (reason instanceof ApiError && reason.status === 409) {
+        void client.invalidateQueries({ queryKey: ["ticket", slug, ticketId] });
+      }
+    },
+  });
+  const claim = useMutation({
+    mutationFn: () =>
+      api<Ticket>(`/api/orgs/${slug}/tickets/${ticketId}/claim/`, {
+        method: "POST",
+        body: "{}",
+      }),
+    onSuccess: (updated) => {
+      client.setQueryData(["ticket", slug, ticketId], updated);
+      void client.invalidateQueries({
+        queryKey: ["ticket-activity", slug, ticketId],
+      });
+      void client.invalidateQueries({ queryKey: ["tickets", slug] });
+      setError("");
+    },
+    onError: (reason) => {
+      setError(errorMessage(reason));
+      void client.invalidateQueries({ queryKey: ["ticket", slug, ticketId] });
+    },
   });
   const ticket = ticketQuery.data;
+  const availableStatuses = ticket
+    ? statuses.filter(
+        (candidate) =>
+          candidate === ticket.status ||
+          workflow.data?.some(
+            (rule) =>
+              rule.from_status === ticket.status &&
+              rule.to_status === candidate &&
+              organization?.role &&
+              rule.allowed_roles.includes(
+                organization.role as Exclude<
+                  typeof organization.role,
+                  "requester"
+                >,
+              ),
+          ),
+      )
+    : [];
   if (ticketQuery.isLoading || user.isLoading)
     return <Loading label="Loading request" />;
   if (ticketQuery.error || !ticket || !organization)
@@ -484,6 +623,15 @@ function TicketDetailContent({
             Opened by {ticket.requester_name} · {date(ticket.created_at)}
           </p>
         </div>
+        {support && ticket.assignee === null && (
+          <button
+            disabled={claim.isPending}
+            onClick={() => claim.mutate()}
+            className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {claim.isPending ? "Claiming…" : "Claim ticket"}
+          </button>
+        )}
         {support && (
           <button
             disabled={archive.isPending}
@@ -513,29 +661,174 @@ function TicketDetailContent({
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
               Activity
             </p>
-            <div className="mt-4 flex gap-3">
-              <span className="mt-1 size-2 rounded-full bg-indigo-500" />
-              <p className="text-sm text-slate-600">
-                <span className="font-medium">{ticket.requester_name}</span>{" "}
-                created this request{" "}
-                <span className="text-xs text-slate-400">
-                  {date(ticket.created_at)}
-                </span>
-              </p>
-            </div>
-            <div className="mt-4 flex gap-3">
-              <span className="mt-1 size-2 rounded-full bg-slate-300" />
-              <p className="text-sm text-slate-600">
-                Last updated{" "}
-                <span className="text-xs text-slate-400">
-                  {date(ticket.updated_at)}
-                </span>
-              </p>
-            </div>
             <p className="mt-5 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-              Comments and the complete audit timeline arrive in the
-              collaboration phase.
+              {activity.isLoading
+                ? "Loading activity…"
+                : activity.error
+                  ? "Activity could not be loaded."
+                  : "Ticket changes are recorded in this workspace audit history."}
             </p>
+            <div className="mt-4 space-y-3">
+              {activity.data?.map((item) => (
+                <div key={item.id} className="flex gap-3">
+                  <span className="mt-1 size-2 rounded-full bg-indigo-400" />
+                  <p className="text-sm text-slate-600">
+                    <span className="font-medium">
+                      {item.actor_name ?? "A workspace member"}
+                    </span>{" "}
+                    {activityLabel(item.action, item.changes)}{" "}
+                    <span className="text-xs text-slate-400">
+                      {date(item.created_at)}
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-7 border-t border-slate-100 pt-5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Conversation
+                </p>
+                <span className="text-xs text-slate-400">Updates live</span>
+              </div>
+              {comments.isLoading ? (
+                <p className="mt-4 text-sm text-slate-500">
+                  Loading conversation…
+                </p>
+              ) : comments.error ? (
+                <p className="mt-4 text-sm text-rose-600">
+                  Conversation could not be loaded.
+                </p>
+              ) : comments.data?.length ? (
+                <div className="mt-4 space-y-3">
+                  {comments.data.map((item) => (
+                    <article
+                      key={item.id}
+                      className={`rounded-xl p-4 ${item.is_internal ? "border border-amber-200 bg-amber-50" : "bg-slate-50"}`}
+                    >
+                      <div className="flex justify-between gap-3">
+                        <p className="text-sm font-semibold">
+                          {item.author_name}
+                          {item.is_internal && (
+                            <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                              Internal note
+                            </span>
+                          )}
+                        </p>
+                        <time className="text-xs text-slate-400">
+                          {date(item.created_at)}
+                        </time>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                        {item.body}
+                      </p>
+                      {item.attachments.map((file) => (
+                        <a
+                          key={file.id}
+                          href={file.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-block rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-indigo-700"
+                        >
+                          {file.original_name} · {(file.size / 1024).toFixed(0)}{" "}
+                          KB
+                        </a>
+                      ))}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500">
+                  No messages yet. Add a comment to start the conversation.
+                </p>
+              )}
+              <form
+                className="mt-5 rounded-xl border border-slate-200 p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addComment.mutate();
+                }}
+              >
+                <label className="sr-only" htmlFor="ticket-comment">
+                  Write a comment
+                </label>
+                <textarea
+                  id="ticket-comment"
+                  required
+                  maxLength={10000}
+                  value={commentBody}
+                  onChange={(event) => setCommentBody(event.target.value)}
+                  placeholder={
+                    internalNote
+                      ? "Add an internal note for your support team…"
+                      : "Write a reply…"
+                  }
+                  rows={4}
+                  className="w-full resize-y rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                />
+                {support && (
+                  <label className="mt-3 flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={internalNote}
+                      onChange={(event) =>
+                        setInternalNote(event.target.checked)
+                      }
+                    />{" "}
+                    Internal note (visible to support members)
+                  </label>
+                )}
+                {support && members.data?.length ? (
+                  <label className="mt-3 block text-xs text-slate-500">
+                    Mention members
+                    <select
+                      aria-label="Mention members"
+                      multiple
+                      value={mentionIds.map(String)}
+                      onChange={(event) =>
+                        setMentionIds(
+                          Array.from(event.target.selectedOptions, (option) =>
+                            Number(option.value),
+                          ),
+                        )
+                      }
+                      className="mt-1 block min-h-16 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                    >
+                      {members.data
+                        .filter((member) => member.role !== "requester")
+                        .map((member) => (
+                          <option key={member.user_id} value={member.user_id}>
+                            {member.display_name} · {member.email}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : null}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <label className="text-xs text-slate-500">
+                    Attach files (PDF, TXT, PNG, JPG; up to 10 MB each)
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.txt,.png,.jpg,.jpeg,application/pdf,text/plain,image/png,image/jpeg"
+                      onChange={(event) => setAttachments(event.target.files)}
+                      className="mt-1 block max-w-64 text-xs"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={addComment.isPending || !commentBody.trim()}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {addComment.isPending
+                      ? "Posting…"
+                      : internalNote
+                        ? "Add internal note"
+                        : "Send comment"}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </section>
         <aside className="h-fit rounded-xl border border-slate-200 bg-white p-5">
@@ -547,12 +840,16 @@ function TicketDetailContent({
               <select
                 aria-label="Status"
                 value={ticket.status}
+                disabled={update.isPending}
                 onChange={(event) =>
-                  update.mutate({ status: event.target.value })
+                  update.mutate({
+                    expected_version: ticket.version,
+                    status: event.target.value,
+                  })
                 }
                 className="w-full rounded-md border px-2.5 py-2 text-sm"
               >
-                {statuses.map((item) => (
+                {availableStatuses.map((item) => (
                   <option key={item} value={item}>
                     {pretty(item)}
                   </option>
@@ -567,8 +864,12 @@ function TicketDetailContent({
               <select
                 aria-label="Priority"
                 value={ticket.priority}
+                disabled={update.isPending}
                 onChange={(event) =>
-                  update.mutate({ priority: event.target.value })
+                  update.mutate({
+                    expected_version: ticket.version,
+                    priority: event.target.value,
+                  })
                 }
                 className="w-full rounded-md border px-2.5 py-2 text-sm"
               >
@@ -587,8 +888,10 @@ function TicketDetailContent({
               <select
                 aria-label="Assignee"
                 value={ticket.assignee ?? ""}
+                disabled={update.isPending}
                 onChange={(event) =>
                   update.mutate({
+                    expected_version: ticket.version,
                     assignee: event.target.value
                       ? Number(event.target.value)
                       : null,
@@ -616,8 +919,10 @@ function TicketDetailContent({
               <select
                 aria-label="Team"
                 value={ticket.team ?? ""}
+                disabled={update.isPending}
                 onChange={(event) =>
                   update.mutate({
+                    expected_version: ticket.version,
                     team: event.target.value
                       ? Number(event.target.value)
                       : null,
@@ -641,8 +946,10 @@ function TicketDetailContent({
               <select
                 aria-label="Category"
                 value={ticket.category ?? ""}
+                disabled={update.isPending}
                 onChange={(event) =>
                   update.mutate({
+                    expected_version: ticket.version,
                     category: event.target.value
                       ? Number(event.target.value)
                       : null,
@@ -667,6 +974,18 @@ function TicketDetailContent({
       </div>
     </WorkspaceFrame>
   );
+}
+
+function activityLabel(action: string, changes: TicketActivity["changes"]) {
+  if (action === "created") return "created this request.";
+  if (action === "claimed") return "claimed this request.";
+  if (action === "archived") return "archived this request.";
+  const status = changes.status;
+  if (status) {
+    return `changed status from ${pretty(String(status.from ?? "new"))} to ${pretty(String(status.to ?? "unknown"))}.`;
+  }
+  const fields = Object.keys(changes).join(", ");
+  return fields ? `updated ${fields}.` : "updated this request.";
 }
 
 function Property({

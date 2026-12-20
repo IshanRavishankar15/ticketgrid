@@ -64,6 +64,43 @@ export type Ticket = {
   created_at: string;
   updated_at: string;
   resolved_at: string | null;
+  version: number;
+};
+export type WorkflowTransition = {
+  from_status: TicketStatus;
+  to_status: TicketStatus;
+  allowed_roles: Exclude<Role, "requester">[];
+};
+export type TicketActivity = {
+  id: number;
+  action: string;
+  changes: Record<string, { from?: unknown; to?: unknown }>;
+  actor_name: string | null;
+  created_at: string;
+};
+export type TicketComment = {
+  id: number;
+  author: number;
+  author_name: string;
+  body: string;
+  is_internal: boolean;
+  attachments: {
+    id: number;
+    original_name: string;
+    content_type: string;
+    size: number;
+    url: string;
+  }[];
+  created_at: string;
+};
+export type Notification = {
+  id: number;
+  kind: string;
+  message: string;
+  ticket: number;
+  ticket_key: string;
+  created_at: string;
+  read_at: string | null;
 };
 export type TicketCategory = { id: number; name: string; is_active: boolean };
 export type TicketPage = {
