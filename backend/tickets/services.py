@@ -48,10 +48,18 @@ def apply_ticket_update(ticket, validated_data, *, actor):
             ticket.resolved_at = timezone.now()
         elif ticket.status == TicketStatus.RESOLVED:
             ticket.resolved_at = None
+        if validated_data["status"] in {TicketStatus.RESOLVED, TicketStatus.CLOSED}:
+            from .sla import mark_resolution_completed
+
+            mark_resolution_completed(ticket)
     for field, value in validated_data.items():
         if field == "expected_version":
             continue
         setattr(ticket, field, value)
+    if "priority" in changes:
+        from .sla import update_ticket_sla_priority
+
+        update_ticket_sla_priority(ticket)
     ticket.version += 1
     ticket.save()
     TicketActivity.objects.create(
@@ -65,6 +73,9 @@ def apply_ticket_update(ticket, validated_data, *, actor):
 
 
 def record_ticket_creation(ticket, actor):
+    from .sla import initialize_ticket_sla
+
+    initialize_ticket_sla(ticket)
     TicketActivity.objects.create(
         ticket=ticket,
         actor=actor,

@@ -649,6 +649,28 @@ function TicketDetailContent({
           <InlineError>{error}</InlineError>
         </div>
       )}
+      <section className="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+        {ticket.sla ? (
+          <>
+            <SLADeadline
+              label="First response"
+              dueAt={ticket.sla.response_due_at}
+              completedAt={ticket.sla.first_response_at}
+              breachedAt={ticket.sla.response_breached_at}
+            />
+            <SLADeadline
+              label="Resolution"
+              dueAt={ticket.sla.resolution_due_at}
+              completedAt={ticket.sla.resolution_completed_at}
+              breachedAt={ticket.sla.resolution_breached_at}
+            />
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">
+            No SLA policy applies to this ticket.
+          </p>
+        )}
+      </section>
       <div className="mt-7 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -973,6 +995,40 @@ function TicketDetailContent({
         </aside>
       </div>
     </WorkspaceFrame>
+  );
+}
+
+function SLADeadline({
+  label,
+  dueAt,
+  completedAt,
+  breachedAt,
+}: {
+  label: string;
+  dueAt: string | null;
+  completedAt: string | null;
+  breachedAt: string | null;
+}) {
+  return (
+    <div className="rounded-lg bg-slate-50 px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {label}
+        </p>
+        <span
+          className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase ${breachedAt ? "bg-rose-100 text-rose-700" : completedAt ? "bg-emerald-100 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}
+        >
+          {breachedAt ? "Breached" : completedAt ? "Met" : "Open"}
+        </span>
+      </div>
+      <p className="mt-2 text-sm font-medium text-slate-800">
+        {completedAt
+          ? `Completed ${date(completedAt)}`
+          : dueAt
+            ? `Due ${date(dueAt)}`
+            : "Disabled for this priority"}
+      </p>
+    </div>
   );
 }
 

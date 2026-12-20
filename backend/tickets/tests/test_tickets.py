@@ -1,10 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection, connections
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -12,14 +14,17 @@ from organizations.models import Membership, MembershipRole, Team
 from organizations.services import create_organization
 from tickets.models import (
     Notification,
+    SLAEscalation,
     Ticket,
     TicketActivity,
     TicketCategory,
     TicketComment,
     TicketPriority,
+    TicketSLA,
     TicketStatus,
     WorkflowTransition,
 )
+from tickets.sla import initialize_ticket_sla, process_due_slas
 
 pytestmark = pytest.mark.django_db
 
@@ -420,3 +425,126 @@ def test_comment_upload_is_persisted_and_invalid_upload_rejected(ticket_context)
         format="multipart",
     )
     assert rejected.status_code == 400
+
+
+def test_sla_policies_are_admin_only_and_snapshot_new_ticket_deadlines(ticket_context):
+    (
+        admin,
+        _requester,
+        agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        _ticket,
+    ) = ticket_context
+    client = APIClient()
+    client.force_authenticate(agent)
+    initial = client.get(reverse("organization-sla", args=[org.slug]))
+    assert initial.status_code == 200
+    assert len(initial.data) == 4
+    policies = [dict(item) for item in initial.data]
+    for item in policies:
+        if item["priority"] == "urgent":
+            item["response_minutes"] = 7
+            item["resolution_minutes"] = 70
+    assert (
+        client.put(
+            reverse("organization-sla", args=[org.slug]),
+            {"policies": policies},
+            format="json",
+        ).status_code
+        == 403
+    )
+    client.force_authenticate(admin)
+    saved = client.put(
+        reverse("organization-sla", args=[org.slug]),
+        {"policies": policies},
+        format="json",
+    )
+    assert saved.status_code == 200
+    created = client.post(
+        reverse("tickets", args=[org.slug]),
+        {
+            "title": "Urgent incident",
+            "description": "Production unavailable",
+            "priority": "urgent",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["sla"]["response_due_at"]
+    state = TicketSLA.objects.get(ticket_id=created.data["id"])
+    assert state.policy.response_minutes == 7
+    assert state.response_due_at - state.ticket.created_at == timedelta(minutes=7)
+    first_reply = client.post(
+        reverse("ticket-comments", args=[org.slug, created.data["id"]]),
+        {"body": "I am on it."},
+        format="json",
+    )
+    assert first_reply.status_code == 201
+    state.refresh_from_db()
+    assert state.first_response_at is not None
+    resolved = client.patch(
+        reverse("ticket-detail", args=[org.slug, created.data["id"]]),
+        {"status": "in_progress", "expected_version": created.data["version"]},
+        format="json",
+    )
+    assert resolved.status_code == 200
+    resolved = client.patch(
+        reverse("ticket-detail", args=[org.slug, created.data["id"]]),
+        {"status": "resolved", "expected_version": resolved.data["version"]},
+        format="json",
+    )
+    assert resolved.status_code == 200
+    state.refresh_from_db()
+    assert state.resolution_completed_at is not None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_sla_scans_create_one_escalation_and_notifications(ticket_context):
+    assert connection.vendor == "postgresql"
+    (
+        _admin,
+        _requester,
+        agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    ticket.assignee = agent
+    ticket.save(update_fields=["assignee"])
+    state = initialize_ticket_sla(ticket)
+    now = timezone.now()
+    state.response_due_at = now - timedelta(minutes=2)
+    state.resolution_due_at = now - timedelta(minutes=1)
+    state.save(update_fields=["response_due_at", "resolution_due_at"])
+    barrier = Barrier(2)
+
+    def scan(_worker):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=5)
+            return process_due_slas(now=now)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(scan, range(2)))
+    assert SLAEscalation.objects.filter(ticket_sla=state).count() == 2
+    assert set(
+        SLAEscalation.objects.filter(ticket_sla=state).values_list(
+            "milestone", flat=True
+        )
+    ) == {"response", "resolution"}
+    assert (
+        Notification.objects.filter(ticket=ticket, kind__startswith="sla_").count() == 4
+    )
+    state.refresh_from_db()
+    assert state.response_breached_at == state.response_due_at
+    assert state.resolution_breached_at == state.resolution_due_at
+    assert process_due_slas(now=now)["candidates"] == 0

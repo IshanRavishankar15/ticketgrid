@@ -1,6 +1,6 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 5: Collaboration and Real-Time Updates**.
+TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 6: SLA and Background Processing**.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ Python, Node.js, PostgreSQL, Redis, and Celery run in containers; they do not ne
 3. Open the frontend at <http://localhost:3000>. The API is at <http://localhost:8000/api/health/> and its database/Redis readiness endpoint is <http://localhost:8000/api/ready/>.
 4. Stop the services with `docker compose down`. PostgreSQL and Redis data remain in named volumes. To remove local data intentionally, use `docker compose down -v`.
 
-The frontend and backend source directories are bind-mounted for hot reload. Django runs migrations on backend startup. Celery worker and Beat services are ready for SLA processing in a later phase.
+The frontend and backend source directories are bind-mounted for hot reload. Django runs migrations on backend startup. Celery Beat schedules SLA deadline monitoring every minute; the worker retries transient database failures with bounded backoff.
 
 ## Accounts and organizations
 
@@ -42,6 +42,12 @@ Ticket edits require the current `version` as `expected_version`. A stale update
 Ticket conversations support public comments and support-only internal notes. Requesters can read and write public comments on their own tickets; active support members can add internal notes. Comments can mention active workspace members and carry up to five PDF, text, PNG, or JPEG attachments (10 MB each). Attachments are stored under the persistent `ticketgrid_media` Docker volume and downloaded through an authenticated endpoint, with internal notes and other organizations excluded from requester access. In-app notifications are scoped to the recipient and organization and can be marked read.
 
 `GET` and `POST /api/orgs/{slug}/tickets/{id}/comments/` list or add comments. `GET /api/orgs/{slug}/notifications/` lists the current member's recent notifications, while `POST /api/orgs/{slug}/notifications/{id}/read/` marks one as read. Ticket WebSockets use `/ws/orgs/{slug}/tickets/{id}/`; the server checks the Django session, active organization membership, and requester ownership before accepting. Events contain only an event type so clients refetch authorized REST data. Events publish after commit; PostgreSQL remains the source of truth. The frontend reconnects and invalidates ticket, conversation, activity, and notification queries on events.
+
+## SLA and background processing
+
+The ticket screen shows the first-response and resolution deadlines and whether each milestone was met or breached. Organization admins can configure elapsed-time targets by priority under **SLA policies**. Defaults range from 8 hours to 1 hour for response and 3 days to 8 hours for resolution, from low to urgent. Policy changes apply to new tickets and tickets whose priority changes; existing deadlines remain snapshotted. A support member's first public comment records first response, and resolving or closing a ticket records completion.
+
+SLA policies are read and updated at `/api/orgs/{slug}/sla/`; updates require organization-admin access and include one policy per priority. Ticket responses include the SLA state. `tickets.tasks.monitor_sla_deadlines` processes deadlines every minute. Each scan locks ticket and SLA rows in a consistent order, writes breach and escalation records in one transaction, and notifies the assigned agent plus active team leads and organization admins. A unique database constraint prevents duplicate escalations when runs overlap or retry. Deadlines use elapsed UTC time (24/7).
 
 ## Architecture
 
@@ -73,7 +79,7 @@ docker compose exec frontend npm run typecheck
 docker compose exec frontend npm run format:check
 ```
 
-The initial GitHub Actions workflow builds the container images, starts PostgreSQL and Redis, and runs Django checks, pytest, Ruff, frontend linting, formatting, and type checks. Ticket API, workflow authorization, stale updates, concurrent claim, collaboration permissions, attachment handling, and WebSocket authorization/event delivery coverage is included in the backend suite.
+The initial GitHub Actions workflow builds the container images, starts PostgreSQL and Redis, and runs Django checks, pytest, Ruff, frontend linting, formatting, and type checks. Ticket API, workflow authorization, stale updates, concurrent claim, collaboration permissions, attachment handling, WebSocket authorization/event delivery, SLA policy authorization, and concurrent idempotent escalation coverage is included in the backend suite.
 
 ## Configuration
 

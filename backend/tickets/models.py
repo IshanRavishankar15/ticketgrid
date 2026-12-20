@@ -20,6 +20,14 @@ class TicketPriority(models.TextChoices):
     URGENT = "urgent", "Urgent"
 
 
+DEFAULT_SLA_MINUTES = {
+    TicketPriority.LOW: (480, 4320),
+    TicketPriority.NORMAL: (240, 2880),
+    TicketPriority.HIGH: (120, 1440),
+    TicketPriority.URGENT: (60, 480),
+}
+
+
 DEFAULT_TRANSITIONS = {
     TicketStatus.NEW: [
         TicketStatus.OPEN,
@@ -168,6 +176,74 @@ class Notification(models.Model):
         indexes = [
             models.Index(
                 fields=["recipient", "read_at", "created_at"], name="notification_inbox"
+            )
+        ]
+
+
+class SLAPolicy(models.Model):
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="sla_policies"
+    )
+    priority = models.CharField(max_length=16, choices=TicketPriority.choices)
+    response_minutes = models.PositiveIntegerField()
+    resolution_minutes = models.PositiveIntegerField()
+    is_enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["priority"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "priority"], name="unique_org_sla_priority"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(response_minutes__gt=0)
+                & models.Q(resolution_minutes__gt=0),
+                name="sla_deadlines_positive",
+            ),
+        ]
+
+
+class TicketSLA(models.Model):
+    ticket = models.OneToOneField(
+        "Ticket", on_delete=models.CASCADE, related_name="sla"
+    )
+    policy = models.ForeignKey(
+        SLAPolicy, null=True, on_delete=models.SET_NULL, related_name="ticket_states"
+    )
+    response_due_at = models.DateTimeField(null=True, blank=True)
+    resolution_due_at = models.DateTimeField(null=True, blank=True)
+    first_response_at = models.DateTimeField(null=True, blank=True)
+    resolution_completed_at = models.DateTimeField(null=True, blank=True)
+    response_breached_at = models.DateTimeField(null=True, blank=True)
+    resolution_breached_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["response_due_at", "resolution_due_at"],
+                name="ticket_sla_deadlines",
+            )
+        ]
+
+
+class SLAEscalation(models.Model):
+    class Milestone(models.TextChoices):
+        RESPONSE = "response", "Response"
+        RESOLUTION = "resolution", "Resolution"
+
+    ticket_sla = models.ForeignKey(
+        TicketSLA, on_delete=models.CASCADE, related_name="escalations"
+    )
+    milestone = models.CharField(max_length=16, choices=Milestone.choices)
+    breached_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket_sla", "milestone"], name="unique_sla_escalation"
             )
         ]
 

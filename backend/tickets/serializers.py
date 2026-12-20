@@ -4,10 +4,13 @@ from organizations.models import Membership, MembershipRole
 
 from .models import (
     Notification,
+    SLAPolicy,
     Ticket,
     TicketActivity,
     TicketCategory,
     TicketComment,
+    TicketPriority,
+    TicketSLA,
     TicketStatus,
     WorkflowTransition,
 )
@@ -56,6 +59,7 @@ class TicketSerializer(serializers.ModelSerializer):
     expected_version = serializers.IntegerField(
         write_only=True, required=False, min_value=1
     )
+    sla = serializers.SerializerMethodField()
 
     class Meta:
         model = Ticket
@@ -80,6 +84,7 @@ class TicketSerializer(serializers.ModelSerializer):
             "updated_at",
             "resolved_at",
             "version",
+            "sla",
             "expected_version",
         ]
         read_only_fields = [
@@ -101,6 +106,13 @@ class TicketSerializer(serializers.ModelSerializer):
 
     def get_key(self, obj):
         return f"TG-{obj.pk:06d}"
+
+    def get_sla(self, obj):
+        try:
+            state = obj.sla
+        except TicketSLA.DoesNotExist:
+            return None
+        return TicketSLASerializer(state).data
 
     def validate_title(self, value):
         value = value.strip()
@@ -294,3 +306,66 @@ class NotificationSerializer(serializers.ModelSerializer):
 
     def get_ticket_key(self, obj):
         return f"TG-{obj.ticket_id:06d}"
+
+
+class SLAPolicySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SLAPolicy
+        fields = ["priority", "response_minutes", "resolution_minutes", "is_enabled"]
+
+    def validate_response_minutes(self, value):
+        if not 1 <= value <= 43200:
+            raise serializers.ValidationError(
+                "Choose a response target from 1 minute to 30 days."
+            )
+        return value
+
+    def validate_resolution_minutes(self, value):
+        if not 1 <= value <= 43200:
+            raise serializers.ValidationError(
+                "Choose a resolution target from 1 minute to 30 days."
+            )
+        return value
+
+
+class SLASettingsSerializer(serializers.Serializer):
+    policies = SLAPolicySerializer(many=True)
+
+    def validate_policies(self, policies):
+        priorities = [item["priority"] for item in policies]
+        expected = {choice for choice, _label in TicketPriority.choices}
+        if len(priorities) != len(set(priorities)) or set(priorities) != expected:
+            raise serializers.ValidationError(
+                "Provide exactly one policy for every priority."
+            )
+        if any(
+            item["response_minutes"] > item["resolution_minutes"] for item in policies
+        ):
+            raise serializers.ValidationError(
+                "A response target must not exceed its resolution target."
+            )
+        return policies
+
+
+class TicketSLASerializer(serializers.ModelSerializer):
+    response_breached = serializers.SerializerMethodField()
+    resolution_breached = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TicketSLA
+        fields = [
+            "response_due_at",
+            "resolution_due_at",
+            "first_response_at",
+            "resolution_completed_at",
+            "response_breached_at",
+            "resolution_breached_at",
+            "response_breached",
+            "resolution_breached",
+        ]
+
+    def get_response_breached(self, obj):
+        return obj.response_breached_at is not None
+
+    def get_resolution_breached(self, obj):
+        return obj.resolution_breached_at is not None

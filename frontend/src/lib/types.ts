@@ -65,6 +65,23 @@ export type Ticket = {
   updated_at: string;
   resolved_at: string | null;
   version: number;
+  sla: TicketSLA | null;
+};
+export type TicketSLA = {
+  response_due_at: string | null;
+  resolution_due_at: string | null;
+  first_response_at: string | null;
+  resolution_completed_at: string | null;
+  response_breached_at: string | null;
+  resolution_breached_at: string | null;
+  response_breached: boolean;
+  resolution_breached: boolean;
+};
+export type SLAPolicy = {
+  priority: TicketPriority;
+  response_minutes: number;
+  resolution_minutes: number;
+  is_enabled: boolean;
 };
 export type WorkflowTransition = {
   from_status: TicketStatus;

@@ -5,6 +5,7 @@ from .views import (
     CategoryDetailView,
     NotificationCollectionView,
     NotificationReadView,
+    SLASettingsView,
     TicketActivityView,
     TicketAttachmentDownloadView,
     TicketClaimView,
@@ -56,6 +57,7 @@ urlpatterns = [
         WorkflowView.as_view(),
         name="organization-workflow",
     ),
+    path("orgs/<slug:slug>/sla/", SLASettingsView.as_view(), name="organization-sla"),
     path(
         "orgs/<slug:slug>/categories/",
         CategoryCollectionView.as_view(),

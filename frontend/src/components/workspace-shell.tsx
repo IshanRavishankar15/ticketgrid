@@ -180,6 +180,14 @@ export function WorkspaceFrame({
                   Workflow rules
                 </Link>
               )}
+              {selected.role === "org_admin" && (
+                <Link
+                  className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname === `/workspace/${slug}/sla` ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
+                  href={`/workspace/${slug}/sla`}
+                >
+                  SLA policies
+                </Link>
+              )}
               <Link
                 className="block rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-white"
                 href={`/workspace/${slug}/settings`}

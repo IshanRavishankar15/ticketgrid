@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
 from tickets.services import seed_workflow_transitions
+from tickets.sla import seed_sla_policies
 
 from .models import Invitation, Membership, MembershipRole, Organization
 
@@ -25,6 +26,7 @@ def create_organization(*, name, creator, role=MembershipRole.ORG_ADMIN):
     )
     Membership.objects.create(organization=organization, user=creator, role=role)
     seed_workflow_transitions(organization)
+    seed_sla_policies(organization)
     return organization
 
 

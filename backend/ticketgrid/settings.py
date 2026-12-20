@@ -81,6 +81,13 @@ CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/
 CELERY_RESULT_BACKEND = os.environ.get(
     "CELERY_RESULT_BACKEND", "redis://localhost:6379/2"
 )
+CELERY_BEAT_SCHEDULE = {
+    "monitor-sla-deadlines-every-minute": {
+        "task": "tickets.tasks.monitor_sla_deadlines",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    }
+}
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",

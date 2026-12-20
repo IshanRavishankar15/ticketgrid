@@ -17,6 +17,7 @@ from organizations.views import organization_membership
 
 from .models import (
     Notification,
+    SLAPolicy,
     Ticket,
     TicketActivity,
     TicketAttachment,
@@ -25,6 +26,8 @@ from .models import (
 )
 from .serializers import (
     NotificationSerializer,
+    SLAPolicySerializer,
+    SLASettingsSerializer,
     TicketActivitySerializer,
     TicketCategorySerializer,
     TicketCommentSerializer,
@@ -50,7 +53,7 @@ class TicketCollectionView(APIView):
         membership = organization_membership(request, slug)
         queryset = Ticket.objects.filter(
             organization=membership.organization, archived_at__isnull=True
-        ).select_related("requester", "assignee", "category", "team")
+        ).select_related("requester", "assignee", "category", "team", "sla")
         if membership.role == MembershipRole.REQUESTER:
             queryset = queryset.filter(requester=request.user)
         status_filter = request.query_params.get("status")
@@ -110,7 +113,7 @@ class TicketDetailView(APIView):
                 pk=ticket_id,
                 archived_at__isnull=True,
             )
-            .select_related("requester", "assignee", "category", "team")
+            .select_related("requester", "assignee", "category", "team", "sla")
             .first()
         )
         if ticket is None or (
@@ -333,6 +336,10 @@ class TicketCommentView(APIView):
         comment = serializer.save(
             ticket=ticket, author=request.user, is_internal=is_internal
         )
+        if not is_internal and membership.role != MembershipRole.REQUESTER:
+            from .sla import mark_first_response
+
+            mark_first_response(ticket)
         comment.mentions.set([item.user for item in mentioned])
         for upload in uploads:
             filename = get_valid_filename(upload.name)[:255]
@@ -459,6 +466,40 @@ class WorkflowView(APIView):
         ]
         WorkflowTransition.objects.bulk_create(rules)
         return Response(WorkflowTransitionSerializer(rules, many=True).data)
+
+
+class SLASettingsView(APIView):
+    def get(self, request, slug):
+        membership = organization_membership(request, slug)
+        policies = SLAPolicy.objects.filter(organization=membership.organization)
+        return Response(SLAPolicySerializer(policies, many=True).data)
+
+    @transaction.atomic
+    def put(self, request, slug):
+        membership = organization_membership(request, slug)
+        if membership.role != MembershipRole.ORG_ADMIN:
+            raise PermissionDenied("Organization admin access is required.")
+        from organizations.models import Organization
+
+        Organization.objects.select_for_update().get(pk=membership.organization_id)
+        membership.refresh_from_db(fields=["role", "is_active"])
+        if not membership.is_active or membership.role != MembershipRole.ORG_ADMIN:
+            raise PermissionDenied("Organization admin access is required.")
+        serializer = SLASettingsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        policies = []
+        for item in serializer.validated_data["policies"]:
+            policy, _created = SLAPolicy.objects.update_or_create(
+                organization=membership.organization,
+                priority=item["priority"],
+                defaults={
+                    "response_minutes": item["response_minutes"],
+                    "resolution_minutes": item["resolution_minutes"],
+                    "is_enabled": item["is_enabled"],
+                },
+            )
+            policies.append(policy)
+        return Response(SLAPolicySerializer(policies, many=True).data)
 
 
 class CategoryCollectionView(APIView):
