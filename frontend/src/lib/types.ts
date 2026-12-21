@@ -127,6 +127,17 @@ export type TicketPage = {
   results: Ticket[];
 };
 
+export type TicketAnalytics = {
+  total: number;
+  active: number;
+  unassigned: number;
+  statuses: Partial<Record<TicketStatus, number>>;
+  priorities: Partial<Record<TicketPriority, number>>;
+  workload: { assignee__display_name: string; count: number }[];
+  sla_compliance: number | null;
+  average_resolution_hours: number | null;
+};
+
 export type Invitation = {
   id: number;
   email: string;

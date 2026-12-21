@@ -155,6 +155,50 @@ export function WorkspaceFrame({
       </header>
       <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8">
         {selected && (
+          <nav
+            aria-label="Mobile workspace navigation"
+            className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-slate-200 bg-white/95 px-2 py-2 shadow-lg backdrop-blur md:hidden"
+          >
+            <Link
+              aria-current={
+                pathname === `/workspace/${slug}` ? "page" : undefined
+              }
+              className={`rounded-lg px-3 py-2 text-xs font-semibold ${pathname === `/workspace/${slug}` ? "bg-indigo-50 text-indigo-700" : "text-slate-500"}`}
+              href={`/workspace/${slug}`}
+            >
+              Overview
+            </Link>
+            <Link
+              aria-current={
+                pathname.startsWith(`/workspace/${slug}/tickets`)
+                  ? "page"
+                  : undefined
+              }
+              className={`rounded-lg px-3 py-2 text-xs font-semibold ${pathname.startsWith(`/workspace/${slug}/tickets`) ? "bg-indigo-50 text-indigo-700" : "text-slate-500"}`}
+              href={`/workspace/${slug}/tickets`}
+            >
+              Tickets
+            </Link>
+            <Link
+              aria-current={
+                pathname === `/workspace/${slug}/settings` ? "page" : undefined
+              }
+              className={`rounded-lg px-3 py-2 text-xs font-semibold ${pathname === `/workspace/${slug}/settings` ? "bg-indigo-50 text-indigo-700" : "text-slate-500"}`}
+              href={`/workspace/${slug}/settings`}
+            >
+              People
+            </Link>
+            {selected.role === "org_admin" && (
+              <Link
+                className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500"
+                href={`/workspace/${slug}/sla`}
+              >
+                SLA
+              </Link>
+            )}
+          </nav>
+        )}
+        {selected && (
           <aside className="hidden w-56 shrink-0 md:block">
             <p className="truncate px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
               {selected.name}
@@ -197,7 +241,7 @@ export function WorkspaceFrame({
             </nav>
           </aside>
         )}
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="min-w-0 flex-1 pb-16 md:pb-0">{children}</main>
       </div>
     </div>
   );

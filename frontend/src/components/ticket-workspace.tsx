@@ -64,6 +64,7 @@ function TicketListContent({ slug }: { slug: string }) {
   const [priority, setPriority] = useState("");
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  const [view, setView] = useState<"list" | "board">("list");
   const params = useMemo(
     () => new URLSearchParams({ page: String(page), ordering: "-updated_at" }),
     [page],
@@ -99,6 +100,27 @@ function TicketListContent({ slug }: { slug: string }) {
         </button>
       </div>
       <div className="mt-7 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-3">
+        <div
+          className="mr-auto flex rounded-lg bg-slate-100 p-1"
+          aria-label="Ticket view"
+        >
+          <button
+            type="button"
+            aria-pressed={view === "list"}
+            onClick={() => setView("list")}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold ${view === "list" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500"}`}
+          >
+            List
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "board"}
+            onClick={() => setView("board")}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold ${view === "board" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500"}`}
+          >
+            Board
+          </button>
+        </div>
         <input
           aria-label="Search tickets"
           value={search}
@@ -147,6 +169,74 @@ function TicketListContent({ slug }: { slug: string }) {
       ) : tickets.error ? (
         <div className="mt-5">
           <InlineError>{errorMessage(tickets.error)}</InlineError>
+        </div>
+      ) : view === "board" ? (
+        <div className="mt-4 grid gap-3 overflow-x-auto pb-2 sm:grid-cols-2 xl:grid-cols-3">
+          {statuses.map((column) => {
+            const columnTickets =
+              tickets.data?.results.filter((item) => item.status === column) ??
+              [];
+            return (
+              <section
+                key={column}
+                aria-label={`${pretty(column)} tickets`}
+                className="min-h-56 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">{pretty(column)}</h2>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs text-slate-500">
+                    {columnTickets.length}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {columnTickets.map((ticket) => (
+                    <Link
+                      key={ticket.id}
+                      href={`/workspace/${slug}/tickets/${ticket.id}`}
+                      className="block rounded-lg border border-slate-200 bg-white p-3 hover:border-indigo-300"
+                    >
+                      <span className="font-mono text-[10px] font-semibold text-indigo-600">
+                        {ticket.key}
+                      </span>
+                      <p className="mt-1 text-sm font-semibold">
+                        {ticket.title}
+                      </p>
+                      <p className="mt-2 text-xs text-slate-500">
+                        {ticket.assignee_name ?? "Unassigned"} ·{" "}
+                        {pretty(ticket.priority)}
+                      </p>
+                    </Link>
+                  ))}
+                  {columnTickets.length === 0 && (
+                    <p className="rounded-lg border border-dashed border-slate-200 bg-white/60 px-3 py-5 text-center text-xs text-slate-400">
+                      No tickets
+                    </p>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+          <p className="text-xs text-slate-400 sm:col-span-2 xl:col-span-3">
+            Board displays the current filtered page (
+            {tickets.data?.results.length ?? 0} of {tickets.data?.count ?? 0}).
+            Use Next to view more tickets.
+          </p>
+          <div className="flex gap-2">
+            <button
+              disabled={!tickets.data?.previous}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              className="rounded-md border bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              disabled={!tickets.data?.next}
+              onClick={() => setPage((value) => value + 1)}
+              className="rounded-md border bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
         </div>
       ) : (
         <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">

@@ -4,9 +4,21 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { api, errorMessage } from "@/lib/api";
-import type { Organization } from "@/lib/types";
+import type { Organization, TicketAnalytics } from "@/lib/types";
 import { InlineError, Loading } from "@/components/feedback";
 import {
   useCurrentUser,
@@ -139,6 +151,12 @@ function OrganizationOverviewContent({ slug }: { slug: string }) {
   const organization = current.data?.user.organizations.find(
     (item) => item.slug === slug,
   );
+  const analytics = useQuery({
+    queryKey: ["analytics", slug],
+    queryFn: () => api<TicketAnalytics>(`/api/orgs/${slug}/analytics/`),
+    enabled: Boolean(organization),
+    refetchInterval: 60000,
+  });
   const membersQuery = useQuery({
     queryKey: ["members", slug],
     queryFn: () => api<unknown[]>(`/api/orgs/${slug}/members/`),
@@ -178,7 +196,112 @@ function OrganizationOverviewContent({ slug }: { slug: string }) {
           </Link>
         )}
       </div>
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric
+          label="All requests"
+          value={analytics.data?.total}
+          loading={analytics.isLoading}
+        />
+        <Metric
+          label="Active requests"
+          value={analytics.data?.active}
+          loading={analytics.isLoading}
+        />
+        <Metric
+          label="Unassigned"
+          value={analytics.data?.unassigned}
+          loading={analytics.isLoading}
+        />
+        <Metric
+          label="SLA compliance"
+          value={
+            analytics.data?.sla_compliance == null
+              ? undefined
+              : `${analytics.data.sla_compliance}%`
+          }
+          loading={analytics.isLoading}
+        />
+        <Metric
+          label="Avg. resolution"
+          value={
+            analytics.data?.average_resolution_hours == null
+              ? undefined
+              : `${analytics.data.average_resolution_hours}h`
+          }
+          loading={analytics.isLoading}
+        />
+      </div>
+      {analytics.error ? (
+        <div className="mt-5">
+          <InlineError>{errorMessage(analytics.error)}</InlineError>
+        </div>
+      ) : null}
+      {analytics.data && analytics.data.total > 0 && (
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="font-semibold">Tickets by status</h2>
+            <div className="mt-3 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={Object.entries(analytics.data.statuses).map(
+                      ([name, value]) => ({
+                        name: name.replaceAll("_", " "),
+                        value,
+                      }),
+                    )}
+                    dataKey="value"
+                    nameKey="name"
+                    outerRadius={88}
+                    label
+                  >
+                    <Cell fill="#4f46e5" />
+                    <Cell fill="#0ea5e9" />
+                    <Cell fill="#f59e0b" />
+                    <Cell fill="#8b5cf6" />
+                    <Cell fill="#10b981" />
+                    <Cell fill="#64748b" />
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+          {organization.role !== "requester" && (
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="font-semibold">Active workload</h2>
+              <div className="mt-3 h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={analytics.data.workload}
+                    layout="vertical"
+                    margin={{ left: 12, right: 16 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" allowDecimals={false} />
+                    <YAxis
+                      dataKey="assignee__display_name"
+                      type="category"
+                      width={100}
+                    />
+                    <Tooltip />
+                    <Bar dataKey="count" fill="#4f46e5" radius={[0, 5, 5, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+      {analytics.data?.total === 0 && (
+        <section className="mt-5 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <h2 className="font-semibold">Your queue is clear</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            New service requests will appear here.
+          </p>
+        </section>
+      )}
+      <div className="mt-5 grid gap-4 sm:grid-cols-3">
         <Metric
           label="Active members"
           value={membersQuery.data?.length}
@@ -234,7 +357,7 @@ function Metric({
   loading,
 }: {
   label: string;
-  value?: number;
+  value?: number | string;
   loading: boolean;
 }) {
   return (

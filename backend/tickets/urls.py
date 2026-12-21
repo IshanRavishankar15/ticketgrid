@@ -7,6 +7,7 @@ from .views import (
     NotificationReadView,
     SLASettingsView,
     TicketActivityView,
+    TicketAnalyticsView,
     TicketAttachmentDownloadView,
     TicketClaimView,
     TicketCollectionView,
@@ -16,6 +17,11 @@ from .views import (
 )
 
 urlpatterns = [
+    path(
+        "orgs/<slug:slug>/analytics/",
+        TicketAnalyticsView.as_view(),
+        name="ticket-analytics",
+    ),
     path("orgs/<slug:slug>/tickets/", TicketCollectionView.as_view(), name="tickets"),
     path(
         "orgs/<slug:slug>/tickets/<int:ticket_id>/",

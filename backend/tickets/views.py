@@ -2,7 +2,7 @@ import json
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404
 from django.utils import timezone
 from django.utils.text import get_valid_filename
@@ -102,6 +102,64 @@ class TicketCollectionView(APIView):
         )
         record_ticket_creation(ticket, request.user)
         return Response(TicketSerializer(ticket).data, status=status.HTTP_201_CREATED)
+
+
+class TicketAnalyticsView(APIView):
+    def get(self, request, slug):
+        membership = organization_membership(request, slug)
+        tickets = Ticket.objects.filter(
+            organization=membership.organization, archived_at__isnull=True
+        )
+        if membership.role == MembershipRole.REQUESTER:
+            tickets = tickets.filter(requester=request.user)
+        statuses = {
+            row["status"]: row["count"]
+            for row in tickets.values("status").annotate(count=Count("id"))
+        }
+        priorities = {
+            row["priority"]: row["count"]
+            for row in tickets.values("priority").annotate(count=Count("id"))
+        }
+        active = tickets.exclude(status__in=["resolved", "closed"])
+        workload = []
+        if membership.role != MembershipRole.REQUESTER:
+            workload = list(
+                active.filter(assignee__isnull=False)
+                .values("assignee__display_name")
+                .annotate(count=Count("id"))
+                .order_by("-count", "assignee__display_name")[:8]
+            )
+        sla_states = tickets.filter(sla__isnull=False)
+        sla_total = sla_states.count()
+        sla_met = sla_states.filter(
+            sla__resolution_completed_at__isnull=False,
+            sla__resolution_breached_at__isnull=True,
+        ).count()
+        resolution_pairs = tickets.filter(resolved_at__isnull=False).values_list(
+            "created_at", "resolved_at"
+        )
+        durations = [
+            (resolved - created).total_seconds()
+            for created, resolved in resolution_pairs
+        ]
+        return Response(
+            {
+                "total": tickets.count(),
+                "active": active.count(),
+                "unassigned": active.filter(assignee__isnull=True).count(),
+                "statuses": statuses,
+                "priorities": priorities,
+                "workload": workload,
+                "sla_compliance": round((sla_met / sla_total) * 100)
+                if sla_total
+                else None,
+                "average_resolution_hours": round(
+                    sum(durations) / len(durations) / 3600, 1
+                )
+                if durations
+                else None,
+            }
+        )
 
 
 class TicketDetailView(APIView):

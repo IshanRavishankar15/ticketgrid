@@ -113,6 +113,28 @@ def test_requester_creates_and_lists_only_their_own_tickets(ticket_context):
     ).exists()
 
 
+def test_analytics_are_tenant_scoped_and_requester_scoped(ticket_context):
+    (
+        _admin,
+        requester,
+        _agent,
+        _foreign_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        ticket,
+    ) = ticket_context
+    client = APIClient()
+    client.force_authenticate(requester)
+    response = client.get(reverse("ticket-analytics", args=[org.slug]))
+    assert response.status_code == 200
+    assert response.data["total"] == 1
+    assert response.data["statuses"][ticket.status] == 1
+    client.force_authenticate(_foreign_admin)
+    assert client.get(reverse("ticket-analytics", args=[org.slug])).status_code == 404
+
+
 def test_agent_can_filter_and_update_ticket_and_requester_cannot_mutate(ticket_context):
     (
         _admin,

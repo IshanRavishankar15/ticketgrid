@@ -1,6 +1,6 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 6: SLA and Background Processing**.
+TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 7: Frontend Completion and Analytics**.
 
 ## Requirements
 
@@ -46,6 +46,8 @@ Ticket conversations support public comments and support-only internal notes. Re
 ## SLA and background processing
 
 The ticket screen shows the first-response and resolution deadlines and whether each milestone was met or breached. Organization admins can configure elapsed-time targets by priority under **SLA policies**. Defaults range from 8 hours to 1 hour for response and 3 days to 8 hours for resolution, from low to urgent. Policy changes apply to new tickets and tickets whose priority changes; existing deadlines remain snapshotted. A support member's first public comment records first response, and resolving or closing a ticket records completion.
+
+The workspace overview reports tenant-scoped request totals, status distribution, support workload, SLA compliance, and average resolution time. Requester analytics only include their own requests. The ticket queue offers list and Kanban board views with shared filters and pagination; on the board, each status column represents the current page of results.
 
 SLA policies are read and updated at `/api/orgs/{slug}/sla/`; updates require organization-admin access and include one policy per priority. Ticket responses include the SLA state. `tickets.tasks.monitor_sla_deadlines` processes deadlines every minute. Each scan locks ticket and SLA rows in a consistent order, writes breach and escalation records in one transaction, and notifies the assigned agent plus active team leads and organization admins. A unique database constraint prevents duplicate escalations when runs overlap or retry. Deadlines use elapsed UTC time (24/7).
 
