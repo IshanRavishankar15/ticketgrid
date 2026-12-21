@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
 
 # Python
 __pycache__/
@@ -9,21 +15,53 @@ __pycache__/
 *.sqlite3
 .venv/
 venv/
+.tox/
+.nox/
+.mypy_cache/
+.dmypy.json
+.pyre/
 .pytest_cache/
 .ruff_cache/
 coverage.xml
+.coverage
+*.coverage
+.coverage.*
 htmlcov/
+site/
+pip-wheel-metadata/
+*.egg-info/
+*.egg
+*.whl
 backend/media/
+backend/celerybeat-schedule*
+celerybeat-schedule*
+*.log
+*.log.*
+*.pid
+*.seed
+logs/
 
 # Node / Next.js
 node_modules/
 .next/
+next-env.d.ts
 *.tsbuildinfo
 out/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+blob-report/
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm/
+.yarn/cache/
 
 # IDE / OS
 .DS_Store
 .idea/
 .vscode/
 Thumbs.db
+.history/

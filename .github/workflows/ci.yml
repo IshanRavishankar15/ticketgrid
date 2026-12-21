@@ -31,6 +31,12 @@ jobs:
         run: docker compose exec -T frontend npm run format:check
       - name: Type-check frontend
         run: docker compose exec -T frontend npm run typecheck
+      - name: Run frontend component tests
+        run: docker compose exec -T frontend npm run test
+      - name: Run browser end-to-end tests
+        run: docker compose --profile testing run --rm e2e
+      - name: Build frontend production bundle
+        run: docker compose exec -T frontend npm run build
       - name: Stop services
         if: always()
         run: docker compose down -v

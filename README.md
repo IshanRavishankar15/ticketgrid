@@ -1,6 +1,6 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk and workflow management platform. This repository is being built in explicit phases; the current implementation is **Phase 7: Frontend Completion and Analytics**.
+TicketGrid is a collaborative service desk and workflow management platform. The implementation has completed Phase 7; Phase 8 verification is in progress, with the Playwright browser run deferred due to the current host and container runtime limitations.
 
 ## Requirements
 
@@ -50,6 +50,10 @@ The ticket screen shows the first-response and resolution deadlines and whether 
 The workspace overview reports tenant-scoped request totals, status distribution, support workload, SLA compliance, and average resolution time. Requester analytics only include their own requests. The ticket queue offers list and Kanban board views with shared filters and pagination; on the board, each status column represents the current page of results.
 
 SLA policies are read and updated at `/api/orgs/{slug}/sla/`; updates require organization-admin access and include one policy per priority. Ticket responses include the SLA state. `tickets.tasks.monitor_sla_deadlines` processes deadlines every minute. Each scan locks ticket and SLA rows in a consistent order, writes breach and escalation records in one transaction, and notifies the assigned agent plus active team leads and organization admins. A unique database constraint prevents duplicate escalations when runs overlap or retry. Deadlines use elapsed UTC time (24/7).
+
+## Automated validation
+
+Run backend checks in the Compose container with `docker compose exec backend pytest -q`, and frontend checks with `docker compose exec frontend npm run test`, `npm run lint`, `npm run typecheck`, and `npm run build`. Browser tests in `frontend/e2e` run with `docker compose --profile testing run --rm e2e`. The E2E runner uses the Playwright version-pinned Ubuntu image because Playwright browser builds do not support Alpine/musl. CI uses this same runner. The backend test suite uses PostgreSQL for real concurrent ticket claim and SLA escalation coverage.
 
 ## Architecture
 
