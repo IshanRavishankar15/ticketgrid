@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandWordmark } from "@/components/brand-wordmark";
 
 const features = [
   {
@@ -22,30 +23,18 @@ export default function Home() {
   return (
     <main className="min-h-screen overflow-hidden">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
-        <Link
-          aria-label="TicketGrid home"
-          className="flex items-center gap-3 font-semibold tracking-tight"
-          href="/"
-        >
-          <span className="grid size-9 place-items-center rounded-xl bg-[#4b55d2] text-lg font-bold text-white">
-            T
-          </span>
-          <span className="text-lg">ticketgrid</span>
-        </Link>
+        <BrandWordmark homeLabel />
         <nav
           aria-label="Account navigation"
           className="flex items-center gap-4 text-sm"
         >
           <Link
-            className="font-medium text-slate-600 hover:text-indigo-600"
+            className="tg-button tg-button-quiet min-h-10 px-3"
             href="/login"
           >
             Sign in
           </Link>
-          <Link
-            className="rounded-lg bg-[#4b55d2] px-4 py-2.5 font-semibold text-white hover:bg-[#3540b7]"
-            href="/register"
-          >
+          <Link className="tg-button tg-button-primary" href="/register">
             Create workspace
           </Link>
         </nav>
@@ -67,7 +56,7 @@ export default function Home() {
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <Link
-              className="rounded-lg bg-[#4b55d2] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#3540b7]"
+              className="tg-button tg-button-primary min-h-11 px-5"
               href="/register"
             >
               Create your workspace
@@ -86,7 +75,7 @@ export default function Home() {
           <div className="relative rounded-2xl border border-[#e7ebf1] bg-white p-5 shadow-[0_28px_80px_-36px_rgba(35,46,112,.35)] sm:p-7">
             <div className="flex items-center justify-between border-b border-[#edf0f5] pb-5">
               <div>
-                <p className="text-xs font-medium text-[#8995a8]">
+                <p className="text-xs font-medium text-slate-500">
                   MONDAY, MAY 12
                 </p>
                 <h2 className="mt-1 text-lg font-semibold">Team overview</h2>
@@ -105,15 +94,15 @@ export default function Home() {
             </div>
             <div className="grid grid-cols-3 gap-3 py-5">
               <div className="rounded-xl bg-[#f7f8fc] p-3">
-                <p className="text-xs text-[#8995a8]">Open</p>
+                <p className="text-xs text-slate-500">Open</p>
                 <p className="mt-2 text-2xl font-semibold">—</p>
               </div>
               <div className="rounded-xl bg-[#f7f8fc] p-3">
-                <p className="text-xs text-[#8995a8]">In progress</p>
+                <p className="text-xs text-slate-500">In progress</p>
                 <p className="mt-2 text-2xl font-semibold">—</p>
               </div>
               <div className="rounded-xl bg-[#f7f8fc] p-3">
-                <p className="text-xs text-[#8995a8]">Resolved</p>
+                <p className="text-xs text-slate-500">Resolved</p>
                 <p className="mt-2 text-2xl font-semibold">—</p>
               </div>
             </div>
@@ -133,13 +122,13 @@ export default function Home() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{title}</p>
-                    <p className="mt-1 text-xs text-[#8995a8]">{detail}</p>
+                    <p className="mt-1 text-xs text-slate-500">{detail}</p>
                   </div>
-                  <span className="text-xs text-[#a1aabd]">•••</span>
+                  <span className="text-xs text-slate-500">•••</span>
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-center text-xs text-[#a1aabd]">
+            <p className="mt-4 text-center text-xs text-slate-500">
               A preview of the workspace ahead · no live data yet
             </p>
           </div>
@@ -150,7 +139,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-11 sm:grid-cols-3 lg:px-10">
           {features.map((feature) => (
             <article key={feature.number} className="flex gap-4">
-              <span className="mt-0.5 text-xs font-semibold tracking-wide text-[#7883df]">
+              <span className="mt-0.5 text-xs font-semibold tracking-wide text-indigo-700">
                 {feature.number}
               </span>
               <div>
@@ -163,7 +152,7 @@ export default function Home() {
           ))}
         </div>
       </section>
-      <footer className="mx-auto flex max-w-7xl justify-between px-6 py-6 text-xs text-[#8995a8] lg:px-10">
+      <footer className="mx-auto flex max-w-7xl justify-between px-6 py-6 text-xs text-slate-500 lg:px-10">
         <span>TicketGrid</span>
         <span>Service work, in sync.</span>
       </footer>

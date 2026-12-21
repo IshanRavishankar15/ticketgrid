@@ -189,7 +189,7 @@ function SLASettingsContent({ slug }: { slug: string }) {
         <button
           onClick={() => save.mutate()}
           disabled={save.isPending || policies.length !== priorities.length}
-          className="mt-5 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+          className="tg-button tg-button-primary mt-5"
         >
           {save.isPending ? "Saving…" : "Save SLA policies"}
         </button>

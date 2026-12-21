@@ -290,7 +290,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
             />
             <button
               disabled={organizationMutation.isPending}
-              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-60"
+              className="tg-button tg-button-secondary"
             >
               Save name
             </button>
@@ -376,7 +376,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
                           clearFeedback();
                           removeMemberMutation.mutate(member.id);
                         }}
-                        className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+                        className="tg-button tg-button-quiet tg-button-danger min-h-8 px-2.5 py-1 text-xs font-medium"
                       >
                         Remove
                       </button>
@@ -443,7 +443,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
             </select>
             <button
               disabled={inviteMutation.isPending}
-              className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+              className="tg-button tg-button-primary"
             >
               {inviteMutation.isPending ? "Sending…" : "Send invitation"}
             </button>
@@ -472,7 +472,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
                       clearFeedback();
                       revokeInvitationMutation.mutate(invitation.id);
                     }}
-                    className="text-xs font-medium text-slate-500 hover:text-rose-700"
+                    className="tg-button tg-button-quiet tg-button-danger min-h-8 px-2 py-1 text-xs font-medium"
                   >
                     Revoke
                   </button>
@@ -529,7 +529,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
             />
             <button
               disabled={teamMutation.isPending}
-              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-60"
+              className="tg-button tg-button-secondary"
             >
               {teamMutation.isPending ? "Creating…" : "Create team"}
             </button>
@@ -556,7 +556,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
                         clearFeedback();
                         removeTeamMutation.mutate(team.id);
                       }}
-                      className="text-xs font-medium text-slate-500 hover:text-rose-700"
+                      className="tg-button tg-button-quiet tg-button-danger min-h-8 px-2 py-1 text-xs font-medium"
                     >
                       Delete team
                     </button>
@@ -578,7 +578,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
                                 userId: person.user_id,
                               });
                             }}
-                            className="grid size-6 place-items-center rounded-full hover:bg-rose-100 hover:text-rose-700"
+                            className="tg-button tg-button-quiet tg-button-danger min-h-8 min-w-8 rounded-full px-0 py-0"
                           >
                             ×
                           </button>
@@ -630,7 +630,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
                           !teamUserIds[team.id] ||
                           addTeamMemberMutation.isPending
                         }
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                        className="tg-button tg-button-secondary min-h-9 px-3 text-xs"
                       >
                         Add
                       </button>

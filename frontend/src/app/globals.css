@@ -3,11 +3,12 @@
 :root {
   color-scheme: light;
   --ink: #172b4d;
-  --muted: #64748b;
+  --muted: #475569;
   --line: #e7ebf1;
   --brand: #4b55d2;
   --brand-dark: #3540b7;
   --canvas: #f7f8fc;
+  --focus: #818cf8;
 }
 
 * {
@@ -15,11 +16,194 @@
 }
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--canvas);
   color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-feature-settings: "ss01" on;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 a {
   color: inherit;
   text-decoration: none;
+}
+
+.tg-wordmark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.065em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tg-wordmark:focus-visible {
+  border-radius: 0.25rem;
+}
+
+.tg-button {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.25rem;
+  text-align: center;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+  cursor: pointer;
+}
+
+.tg-button-primary {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(23 43 77 / 12%);
+}
+
+.tg-button-primary:hover:not(:disabled) {
+  background: var(--brand-dark);
+}
+
+.tg-button-secondary {
+  border-color: #d7deea;
+  background: #fff;
+  color: #334155;
+}
+
+.tg-button-secondary:hover:not(:disabled) {
+  border-color: #a5b4fc;
+  background: #f8faff;
+  color: #27358f;
+}
+
+.tg-button-quiet {
+  background: transparent;
+  color: #475569;
+}
+
+.tg-button-quiet:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #27358f;
+}
+
+.tg-button-danger {
+  color: #b42318;
+}
+
+.tg-button-danger:hover:not(:disabled) {
+  background: #fff1f0;
+  color: #b42318;
+}
+
+.tg-header-popover {
+  max-width: calc(100vw - 1.5rem);
+}
+
+.tg-button:disabled {
+  border-color: #d7deea;
+  background: #e8ebf2;
+  color: #475569;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.tg-button-primary:disabled {
+  background: #6671dc;
+  color: #fff;
+}
+
+summary.tg-button {
+  list-style: none;
+}
+
+summary.tg-button::-webkit-details-marker {
+  display: none;
+}
+
+/* Tailwind utilities are layered; keep foreground utility colors explicit when
+   custom base rules are present so primary actions retain their contrast. */
+.text-white {
+  color: #fff;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  color: #fff;
+  background: var(--brand-dark);
+}
+
+[disabled] {
+  cursor: not-allowed;
+  opacity: 1 !important;
+}
+
+input,
+select,
+textarea {
+  color: var(--ink);
+  border-radius: 0.625rem;
+  border-color: #d7deea;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #818cf8;
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(129 140 248 / 18%);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+@layer utilities {
+  /* Slate 400 is too faint for the small labels and timestamps used across the app. */
+  .text-slate-400 {
+    color: #64748b;
+  }
+
+  .text-slate-500 {
+    color: #475569;
+  }
 }

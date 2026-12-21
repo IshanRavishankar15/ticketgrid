@@ -97,9 +97,9 @@ services:
   e2e:
     image: mcr.microsoft.com/playwright:v1.66.1-noble
     working_dir: /app
-    command: npm run test:e2e
+    command: sh -c "node e2e/docker-proxy.mjs & npm run test:e2e"
     environment:
-      PLAYWRIGHT_BASE_URL: http://frontend:3000
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
       CI: "true"
     volumes:
       - ./frontend:/app

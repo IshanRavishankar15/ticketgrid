@@ -138,7 +138,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         )}
       </div>
       <button
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70"
+        className="tg-button tg-button-primary w-full py-3 disabled:cursor-wait"
         disabled={mutation.isPending}
         type="submit"
       >

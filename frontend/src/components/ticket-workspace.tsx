@@ -94,7 +94,7 @@ function TicketListContent({ slug }: { slug: string }) {
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="tg-button tg-button-primary"
         >
           Create ticket
         </button>
@@ -225,14 +225,14 @@ function TicketListContent({ slug }: { slug: string }) {
             <button
               disabled={!tickets.data?.previous}
               onClick={() => setPage((value) => Math.max(1, value - 1))}
-              className="rounded-md border bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+              className="tg-button tg-button-secondary min-h-9 px-3 py-1.5 text-sm"
             >
               Previous
             </button>
             <button
               disabled={!tickets.data?.next}
               onClick={() => setPage((value) => value + 1)}
-              className="rounded-md border bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+              className="tg-button tg-button-secondary min-h-9 px-3 py-1.5 text-sm"
             >
               Next
             </button>
@@ -291,7 +291,7 @@ function TicketListContent({ slug }: { slug: string }) {
               </p>
               <button
                 onClick={() => setShowCreate(true)}
-                className="mt-4 text-sm font-semibold text-indigo-600"
+                className="tg-button tg-button-quiet mt-3 min-h-9 px-3 text-sm"
               >
                 Create a ticket →
               </button>
@@ -303,14 +303,14 @@ function TicketListContent({ slug }: { slug: string }) {
               <button
                 disabled={!tickets.data?.previous}
                 onClick={() => setPage((value) => Math.max(1, value - 1))}
-                className="rounded-md border px-3 py-1.5 disabled:opacity-40"
+                className="tg-button tg-button-secondary min-h-9 px-3 py-1.5"
               >
                 Previous
               </button>
               <button
                 disabled={!tickets.data?.next}
                 onClick={() => setPage((value) => value + 1)}
-                className="rounded-md border px-3 py-1.5 disabled:opacity-40"
+                className="tg-button tg-button-secondary min-h-9 px-3 py-1.5"
               >
                 Next
               </button>
@@ -389,7 +389,7 @@ function CreateTicket({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="text-slate-400"
+            className="tg-button tg-button-quiet min-h-9 px-2 text-slate-500"
           >
             ✕
           </button>
@@ -452,13 +452,13 @@ function CreateTicket({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border px-4 py-2 text-sm"
+            className="tg-button tg-button-secondary"
           >
             Cancel
           </button>
           <button
             disabled={mutation.isPending}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="tg-button tg-button-primary"
           >
             {mutation.isPending ? "Creating…" : "Create ticket"}
           </button>
@@ -717,7 +717,7 @@ function TicketDetailContent({
           <button
             disabled={claim.isPending}
             onClick={() => claim.mutate()}
-            className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="tg-button tg-button-primary min-h-9 px-3"
           >
             {claim.isPending ? "Claiming…" : "Claim ticket"}
           </button>
@@ -728,7 +728,7 @@ function TicketDetailContent({
             onClick={() => {
               if (window.confirm("Archive this ticket?")) archive.mutate();
             }}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600"
+            className="tg-button tg-button-secondary min-h-9 px-3"
           >
             Archive
           </button>
@@ -930,7 +930,7 @@ function TicketDetailContent({
                   <button
                     type="submit"
                     disabled={addComment.isPending || !commentBody.trim()}
-                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    className="tg-button tg-button-primary"
                   >
                     {addComment.isPending
                       ? "Posting…"

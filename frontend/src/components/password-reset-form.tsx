@@ -58,7 +58,7 @@ export function PasswordResetRequestForm() {
       </label>
       <button
         disabled={pending}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+        className="tg-button tg-button-primary w-full py-3"
       >
         {pending ? "Sending…" : "Send reset instructions"}
       </button>
@@ -132,7 +132,7 @@ export function PasswordResetConfirmForm() {
       </label>
       <button
         disabled={pending || !params.get("uid") || !params.get("token")}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+        className="tg-button tg-button-primary w-full py-3"
       >
         {pending ? "Updating…" : "Set new password"}
       </button>
@@ -213,7 +213,7 @@ export function AcceptInvitationForm() {
       </label>
       <button
         disabled={pending || !params.get("token")}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+        className="tg-button tg-button-primary w-full py-3"
       >
         {pending ? "Joining…" : "Accept invitation"}
       </button>

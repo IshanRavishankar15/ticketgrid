@@ -125,7 +125,7 @@ function WorkflowSettingsContent({ slug }: { slug: string }) {
         <button
           disabled={mutation.isPending}
           onClick={() => mutation.mutate(transitions)}
-          className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+          className="tg-button tg-button-primary"
         >
           {mutation.isPending ? "Saving…" : "Save rules"}
         </button>

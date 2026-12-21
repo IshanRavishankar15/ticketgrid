@@ -127,7 +127,7 @@ function WorkspaceLandingContent() {
             />
             <button
               disabled={createMutation.isPending}
-              className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+              className="tg-button tg-button-primary"
             >
               {createMutation.isPending ? "Creating…" : "Create workspace"}
             </button>
@@ -189,7 +189,7 @@ function OrganizationOverviewContent({ slug }: { slug: string }) {
         </div>
         {organization.role === "org_admin" && (
           <Link
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-indigo-300"
+            className="tg-button tg-button-secondary"
             href={`/workspace/${slug}/settings`}
           >
             Manage organization
@@ -332,14 +332,14 @@ function OrganizationOverviewContent({ slug }: { slug: string }) {
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link
-            className="inline-flex rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="tg-button tg-button-primary"
             href={`/workspace/${slug}/tickets`}
           >
             Open ticket queue
           </Link>
           {organization.role === "org_admin" && (
             <Link
-              className="inline-flex rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-indigo-300"
+              className="tg-button tg-button-secondary"
               href={`/workspace/${slug}/settings`}
             >
               Invite teammates

@@ -8,6 +8,7 @@ import React from "react";
 import { api, ApiError } from "@/lib/api";
 import type { CurrentUser, Notification } from "@/lib/types";
 import { Loading } from "@/components/feedback";
+import { BrandWordmark } from "@/components/brand-wordmark";
 
 export function useCurrentUser() {
   return useQuery({
@@ -41,6 +42,8 @@ export function WorkspaceFrame({
   const router = useRouter();
   const pathname = usePathname();
   const queryClient = useQueryClient();
+  const notificationsMenu = React.useRef<HTMLDetailsElement>(null);
+  const profileMenu = React.useRef<HTMLDetailsElement>(null);
   const logoutMutation = useMutation({
     mutationFn: () =>
       api<void>("/api/auth/logout/", { method: "POST", body: "{}" }),
@@ -50,6 +53,13 @@ export function WorkspaceFrame({
     },
   });
   const user = current.data?.user;
+  const displayName = user?.display_name.trim() ?? "";
+  const nameParts = displayName.split(/\s+/).filter(Boolean);
+  const firstName = nameParts[0] ?? "Account";
+  const avatarInitials =
+    nameParts.length > 1
+      ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`
+      : firstName.slice(0, 1);
   const selected = user?.organizations.find(
     (organization) => organization.slug === slug,
   );
@@ -73,15 +83,7 @@ export function WorkspaceFrame({
     <div className="min-h-screen bg-[#f7f8fc] text-slate-900">
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur sm:px-8">
         <div className="flex items-center gap-5">
-          <Link
-            className="flex items-center gap-2.5 font-semibold tracking-tight"
-            href="/workspace"
-          >
-            <span className="grid size-8 place-items-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
-              T
-            </span>
-            <span>ticketgrid</span>
-          </Link>
+          <BrandWordmark className="text-lg" href="/workspace" />
           {selected && (
             <div className="hidden h-7 w-px bg-slate-200 sm:block" />
           )}
@@ -105,14 +107,39 @@ export function WorkspaceFrame({
             </label>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {selected && (
-            <details className="relative">
-              <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600">
-                Notifications
-                {notifications.data?.some((item) => !item.read_at) ? " •" : ""}
+            <details
+              className="relative"
+              onToggle={(event) => {
+                if (event.currentTarget.open) {
+                  profileMenu.current?.removeAttribute("open");
+                }
+              }}
+              ref={notificationsMenu}
+            >
+              <summary
+                aria-label="Notifications"
+                className="tg-button tg-button-quiet min-h-10 min-w-10 px-2"
+                title="Notifications"
+              >
+                <svg
+                  aria-hidden="true"
+                  className="size-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"
+                  />
+                </svg>
+                <span className="sr-only">Notifications</span>
               </summary>
-              <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+              <div className="tg-header-popover absolute right-0 z-30 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                 <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
                   Recent activity
                 </p>
@@ -140,17 +167,44 @@ export function WorkspaceFrame({
               </div>
             </details>
           )}
-          <span className="hidden text-sm text-slate-600 sm:block">
-            {user?.display_name}
-          </span>
-          <button
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
-            disabled={logoutMutation.isPending}
-            onClick={() => logoutMutation.mutate()}
-            type="button"
+          <details
+            className="relative"
+            onToggle={(event) => {
+              if (event.currentTarget.open) {
+                notificationsMenu.current?.removeAttribute("open");
+              }
+            }}
+            ref={profileMenu}
           >
-            {logoutMutation.isPending ? "Signing out…" : "Sign out"}
-          </button>
+            <summary
+              aria-label={`Profile menu for ${firstName}`}
+              className="tg-button tg-button-quiet min-h-10 gap-2 px-2"
+              title={firstName}
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800"
+              >
+                {avatarInitials.toUpperCase()}
+              </span>
+              <span className="max-w-24 truncate text-[13px] font-semibold text-slate-700">
+                {firstName}
+              </span>
+            </summary>
+            <div className="tg-header-popover absolute right-0 z-30 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+              <button
+                aria-label={
+                  logoutMutation.isPending ? "Signing out" : "Sign out"
+                }
+                className="tg-button tg-button-quiet w-full justify-start px-3 text-sm"
+                disabled={logoutMutation.isPending}
+                onClick={() => logoutMutation.mutate()}
+                type="button"
+              >
+                {logoutMutation.isPending ? "Signing out…" : "Sign out"}
+              </button>
+            </div>
+          </details>
         </div>
       </header>
       <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8">
