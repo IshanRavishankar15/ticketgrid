@@ -1,69 +1,37 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk and workflow management platform. The implementation has completed Phase 7; Phase 8 verification is in progress, with the Playwright browser run deferred due to the current host and container runtime limitations.
+TicketGrid is a collaborative service desk for organizations that need one place to receive requests, coordinate support work, communicate with requesters, and track service targets. It is a multi-tenant SaaS-style application built as a modular monolith, with role-aware workspaces and an API that enforces access rules on the server.
 
-## Requirements
+## What it does
 
-- Docker Desktop (or Docker Engine) with Docker Compose v2
-- Git
+- **Organizations and access:** Register an organization, invite colleagues, organize support teams, and manage membership roles. A person can have a different role in each organization.
+- **Tickets and workflows:** Create, assign, claim, update, search, filter, sort, paginate, and archive tickets. Each ticket has a built-in status, priority, category, team, and assignee. Organization admins can configure allowed status transitions and role permissions.
+- **Collaboration:** Keep public requester comments and private support notes in the ticket conversation. Mention workspace members, attach supported files, review the activity timeline, and receive in-app notifications.
+- **Real-time updates:** Authorized ticket viewers receive WebSocket events and refresh the affected ticket, conversation, activity, and notification data.
+- **Service levels:** Configure elapsed-time response and resolution targets by priority. Tickets show their deadlines and completion or breach state. Scheduled processing records overdue milestones and notifies support owners and workspace leads/admins.
+- **Analytics:** Workspace dashboards report actual tenant-scoped ticket totals, status and priority distribution, support workload, SLA performance, and average resolution time. Requesters see data for their own tickets.
+- **Concurrency and audit:** Ticket edits use version checks and return a conflict for stale updates. PostgreSQL row locks ensure one winner when agents claim an unassigned ticket. Successful mutations and activity records are committed together.
 
-Python, Node.js, PostgreSQL, Redis, and Celery run in containers; they do not need to be installed on the host.
+## Roles
 
-## Start locally
+| Role | Typical access |
+| --- | --- |
+| Requester | Create requests, view their own requests, comment publicly, and follow progress. |
+| Support agent | View and manage support work, claim and assign tickets, and collaborate with internal notes. |
+| Team lead | Work tickets and review team workload and SLA escalations. |
+| Organization admin | Manage members, invitations, teams, organization settings, workflow rules, and SLA policies. |
 
-1. Copy `.env.example` to `.env` and adjust values if needed (`Copy-Item .env.example .env` in PowerShell, or `cp .env.example .env` in macOS/Linux shells).
-2. Start the complete development stack:
-
-   ```sh
-   docker compose up --build
-   ```
-
-3. Open the frontend at <http://localhost:3000>. The API is at <http://localhost:8000/api/health/> and its database/Redis readiness endpoint is <http://localhost:8000/api/ready/>.
-4. Stop the services with `docker compose down`. PostgreSQL and Redis data remain in named volumes. To remove local data intentionally, use `docker compose down -v`.
-
-The frontend and backend source directories are bind-mounted for hot reload. Django runs migrations on backend startup. Celery Beat schedules SLA deadline monitoring every minute; the worker retries transient database failures with bounded backoff.
-
-## Accounts and organizations
-
-Registration creates an organization and grants its creator the organization-admin role. Django session cookies and CSRF protection secure browser requests. Local password-reset and invitation emails use Django’s console email backend, so links are visible in `docker compose logs -f backend`. Invitations are single-use and expire after seven days. Organization, member, team, and invitation endpoints are scoped to the authenticated user's active membership.
-
-The authentication API includes `/api/auth/csrf/`, `/api/auth/register/`, `/api/auth/login/`, `/api/auth/logout/`, `/api/auth/me/`, `/api/auth/profile/`, and password-reset request/confirm endpoints. Organization APIs are under `/api/orgs/`.
-
-## Tickets
-
-Open a workspace and select **Tickets** to create and manage service requests. Ticket lists support text search, status and priority filters, sorting, pagination, and unassigned/me assignment filters through the API. Requesters can see only their own organization's tickets; support agents, team leads, and organization admins can manage tickets, assign support members and teams, update status/priority/category, and archive requests. Categories are organization-scoped and can be created by support members through the API. Ticket IDs display as `TG-000001` and status changes are validated against the built-in workflow.
-
-Ticket endpoints are under `/api/orgs/{slug}/tickets/` and categories under `/api/orgs/{slug}/categories/`. List requests return a paginated response with `count`, `next`, `previous`, and `results`.
-
-Ticket edits require the current `version` as `expected_version`. A stale update returns HTTP 409 with the current version. Claim requests use a PostgreSQL row lock so only one agent can claim an unassigned ticket. Each successful create, edit, claim, and archive writes a ticket activity record in the same transaction. Organization admins can replace allowed status transitions at `/api/orgs/{slug}/workflow/`; the workspace editor is available under **Workflow rules**. The backend test suite includes concurrent claim requests using separate connections against PostgreSQL.
-
-## Collaboration and real-time updates
-
-Ticket conversations support public comments and support-only internal notes. Requesters can read and write public comments on their own tickets; active support members can add internal notes. Comments can mention active workspace members and carry up to five PDF, text, PNG, or JPEG attachments (10 MB each). Attachments are stored under the persistent `ticketgrid_media` Docker volume and downloaded through an authenticated endpoint, with internal notes and other organizations excluded from requester access. In-app notifications are scoped to the recipient and organization and can be marked read.
-
-`GET` and `POST /api/orgs/{slug}/tickets/{id}/comments/` list or add comments. `GET /api/orgs/{slug}/notifications/` lists the current member's recent notifications, while `POST /api/orgs/{slug}/notifications/{id}/read/` marks one as read. Ticket WebSockets use `/ws/orgs/{slug}/tickets/{id}/`; the server checks the Django session, active organization membership, and requester ownership before accepting. Events contain only an event type so clients refetch authorized REST data. Events publish after commit; PostgreSQL remains the source of truth. The frontend reconnects and invalidates ticket, conversation, activity, and notification queries on events.
-
-## SLA and background processing
-
-The ticket screen shows the first-response and resolution deadlines and whether each milestone was met or breached. Organization admins can configure elapsed-time targets by priority under **SLA policies**. Defaults range from 8 hours to 1 hour for response and 3 days to 8 hours for resolution, from low to urgent. Policy changes apply to new tickets and tickets whose priority changes; existing deadlines remain snapshotted. A support member's first public comment records first response, and resolving or closing a ticket records completion.
-
-The workspace overview reports tenant-scoped request totals, status distribution, support workload, SLA compliance, and average resolution time. Requester analytics only include their own requests. The ticket queue offers list and Kanban board views with shared filters and pagination; on the board, each status column represents the current page of results.
-
-SLA policies are read and updated at `/api/orgs/{slug}/sla/`; updates require organization-admin access and include one policy per priority. Ticket responses include the SLA state. `tickets.tasks.monitor_sla_deadlines` processes deadlines every minute. Each scan locks ticket and SLA rows in a consistent order, writes breach and escalation records in one transaction, and notifies the assigned agent plus active team leads and organization admins. A unique database constraint prevents duplicate escalations when runs overlap or retry. Deadlines use elapsed UTC time (24/7).
-
-## Automated validation
-
-Run backend checks in the Compose container with `docker compose exec backend pytest -q`, and frontend checks with `docker compose exec frontend npm run test`, `npm run lint`, `npm run typecheck`, and `npm run build`. Browser tests in `frontend/e2e` run with `docker compose --profile testing run --rm e2e`. The E2E runner uses the Playwright version-pinned Ubuntu image because Playwright browser builds do not support Alpine/musl. CI uses this same runner. The backend test suite uses PostgreSQL for real concurrent ticket claim and SLA escalation coverage.
+Permissions are enforced by Django APIs and WebSocket authorization. Hiding a control in the interface is not the security boundary.
 
 ## Architecture
 
-The system uses a modular Django monolith with a Next.js App Router frontend. The browser calls Django REST Framework directly using session cookies and CSRF protection. Django serves HTTP and authorized Channels WebSockets through Daphne/ASGI. PostgreSQL is the source of truth; Redis backs Channels and Celery. Compose services share a private network and use health checks to gate startup.
+The browser uses the Next.js App Router interface and calls the Django REST API directly. Django owns sessions, CSRF checks, validation, tenant scoping, and business rules. PostgreSQL is the source of truth. Redis backs Channels and Celery; a Celery worker processes asynchronous tasks and Celery Beat schedules SLA scans.
 
 ```mermaid
 flowchart LR
-  Browser -->|REST + session / CSRF| Next[Next.js]
-  Browser -->|WebSocket| ASGI[Django ASGI + Channels]
-  Next --> API[Django REST API]
+  Browser -->|HTTP, session cookie and CSRF| Web[Next.js]
+  Browser -->|Authorized WebSocket| ASGI[Django ASGI and Channels]
+  Web --> API[Django REST Framework]
   API --> DB[(PostgreSQL)]
   API --> Redis[(Redis)]
   ASGI --> Redis
@@ -72,21 +40,136 @@ flowchart LR
   Beat[Celery Beat] --> Worker
 ```
 
-## Useful commands
+The backend is a modular monolith with `accounts`, `organizations`, `tickets`, and `platform_api` Django apps. Tenant-owned data is scoped through organization memberships. Roles live on memberships rather than global user accounts. File metadata is stored in PostgreSQL; local development files live in a persistent Docker volume.
+
+```mermaid
+erDiagram
+  USER ||--o{ MEMBERSHIP : joins
+  ORGANIZATION ||--o{ MEMBERSHIP : contains
+  ORGANIZATION ||--o{ TEAM : defines
+  TEAM ||--o{ TEAM_MEMBERSHIP : has
+  ORGANIZATION ||--o{ TICKET : owns
+  USER ||--o{ TICKET : requests
+  USER o|--o{ TICKET : assigned
+  TICKET ||--o{ TICKET_ACTIVITY : records
+  TICKET ||--o{ TICKET_COMMENT : discusses
+  TICKET_COMMENT ||--o{ TICKET_ATTACHMENT : includes
+  TICKET ||--o| TICKET_SLA : tracks
+  TICKET_SLA ||--o{ SLA_ESCALATION : escalates
+  USER ||--o{ NOTIFICATION : receives
+```
+
+## Run locally
+
+### Requirements
+
+- Docker Desktop or Docker Engine with Docker Compose v2
+- Git
+
+Python, Node.js, PostgreSQL, Redis, Django, and Celery run in containers; no host runtime installation is required.
+
+### Start the application
+
+From the repository root, create the local environment file and start the stack:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d --wait
+```
+
+Open [http://localhost:3000](http://localhost:3000). Django exposes its health endpoint at [http://localhost:8000/api/health/](http://localhost:8000/api/health/) and its PostgreSQL/Redis readiness endpoint at [http://localhost:8000/api/ready/](http://localhost:8000/api/ready/). Compose runs migrations on backend startup. PostgreSQL, Redis, uploads, and frontend build data use named volumes.
+
+Useful operations:
 
 ```sh
 docker compose ps
-docker compose logs -f backend frontend
+docker compose logs -f backend frontend celery-worker celery-beat
+docker compose down
+```
+
+`docker compose down` keeps named-volume data. `docker compose down -v` removes it; use that only when you intend to reset local application data.
+
+### Seed a demo workspace
+
+Once the services are healthy, create repeatable demonstration data with a throwaway password:
+
+```sh
+docker compose exec backend python manage.py seed_demo --password "Choose-a-throwaway-demo-password-123!"
+```
+
+This idempotent command creates or refreshes the TicketGrid Demo organization, a support team, category, four tickets in different states, and public comments. It creates four accounts when they do not exist:
+
+| Email | Role in TicketGrid Demo |
+| --- | --- |
+| `admin@ticketgrid.local` | Organization admin |
+| `agent@ticketgrid.local` | Support agent |
+| `lead@ticketgrid.local` | Team lead |
+| `requester@ticketgrid.local` | Requester |
+
+The supplied password is set only on accounts created by the command; existing passwords are not changed. Do not reuse a personal or production password.
+
+## User guide
+
+### Create an account or sign in
+
+Choose **Create workspace** on the landing page. Registration asks for your name, work email, organization name, and password; the creator becomes that organization’s admin. Existing users can sign in, sign out, request a password reset, and use the emailed reset link. In local development, reset and invitation links are printed in the backend logs:
+
+```sh
+docker compose logs -f backend
+```
+
+### Open a workspace
+
+After signing in, open a workspace from the workspace chooser. If you belong to one organization, TicketGrid opens it directly. Users can belong to multiple organizations and hold different roles in each.
+
+### Work with tickets
+
+Open **Tickets** to search by ticket details, filter by status and priority, and (for support members) filter to unassigned tickets or tickets assigned to you. Use the sort menu to order by update time, creation time, title, priority, or status. List and Kanban views share the filters and pagination; each board column represents tickets on the current result page.
+
+Select **Create ticket** to enter a title, description, and priority. Open a ticket to review its history and SLA deadlines. Support members can claim an unassigned ticket or set its status, priority, assignee, team, and category. Requesters can follow their own requests and add public replies. Support members can add internal notes, mention support colleagues, and attach PDF, TXT, PNG, or JPG files (up to 10 MB each).
+
+Status changes are checked against the organization’s workflow rules. If another user changed a ticket after it was loaded, the API returns a conflict rather than silently replacing the newer values; the interface refreshes the ticket so the user can retry with current data.
+
+### Manage people and settings
+
+Organization admins can open **People & teams** to invite members, change roles, create teams, and manage team members. Invitations are single-use and expire after seven days. The local console email backend prints invitation links in backend logs; production email delivery is outside the local development configuration.
+
+Admins can use **Workflow rules** to allow or block transitions between the six built-in statuses and choose the roles allowed to make each transition. **SLA policies** configures response and resolution targets by priority. Targets use elapsed UTC time (24 hours a day, seven days a week). Policy values are snapshotted for new tickets and tickets whose priority changes; existing deadlines are not silently rewritten when a policy is edited.
+
+### Read dashboards and notifications
+
+The workspace overview shows counts and charts calculated from authorized application data. Requester views are restricted to their own tickets. Notifications are available from the workspace navigation and are scoped to the signed-in member and organization.
+
+## API and operational behavior
+
+- Authentication endpoints: `/api/auth/csrf/`, `/api/auth/register/`, `/api/auth/login/`, `/api/auth/logout/`, `/api/auth/me/`, `/api/auth/profile/`, and password-reset request/confirmation routes.
+- Organization resources are under `/api/orgs/{slug}/`; ticket list/detail routes are under `/api/orgs/{slug}/tickets/`.
+- Ticket list supports `search`, `status`, `priority`, `assignee=me|unassigned`, `ordering`, and page-number pagination. Supported ordering fields are `updated_at`, `created_at`, `priority`, `status`, and `title` (prefix with `-` for descending order).
+- Ticket updates include `expected_version`; stale versions return HTTP 409. Claim operations lock the ticket row in PostgreSQL.
+- WebSockets use `/ws/orgs/{slug}/tickets/{id}/`. Events carry an event type; clients refetch REST data after authorized events.
+- Celery Beat schedules SLA monitoring every minute. Processing locks ticket and SLA rows, retries transient database errors with bounded backoff, and uses a unique escalation constraint to prevent duplicates.
+- Attachments are served through an authenticated download endpoint. Requesters cannot access internal notes or files attached to them.
+
+## Tests and quality checks
+
+Run the checks inside containers:
+
+```sh
 docker compose exec backend python manage.py check
+docker compose exec backend python manage.py makemigrations --check --dry-run
 docker compose exec backend ruff check .
+docker compose exec backend ruff format --check .
 docker compose exec backend pytest -q
 docker compose exec frontend npm run lint
 docker compose exec frontend npm run typecheck
 docker compose exec frontend npm run format:check
+docker compose exec frontend npm run test
+docker compose exec frontend npm run build
+docker compose --profile testing run --rm e2e
 ```
 
-The initial GitHub Actions workflow builds the container images, starts PostgreSQL and Redis, and runs Django checks, pytest, Ruff, frontend linting, formatting, and type checks. Ticket API, workflow authorization, stale updates, concurrent claim, collaboration permissions, attachment handling, WebSocket authorization/event delivery, SLA policy authorization, and concurrent idempotent escalation coverage is included in the backend suite.
+Backend tests include authentication and password reset, invitation lifecycle, tenant isolation, role authorization, workflow validation, stale update conflicts, comments and attachment permissions, WebSocket access and delivery, SLA policy behavior, and real simultaneous PostgreSQL ticket-claim and SLA-processing tests. Frontend tests cover accessible feedback states and authentication form validation/error behavior. Playwright tests exercise the landing and registration screens plus an end-to-end admin workflow through ticket creation, assignment filtering and sorting, collaboration, analytics, team/invitation management, sign-out, and sign-in.
 
-## Configuration
+## Configuration and scope
 
-`.env.example` documents local configuration. Do not commit `.env` or production secrets. Set a strong `DJANGO_SECRET_KEY`, disable debug mode, and configure trusted hosts/origins and secure-cookie settings in deployment environments. No cloud-specific infrastructure is required.
+`.env.example` documents local settings. `.env` and secrets should not be committed. Local defaults use Django’s console email backend and local volume-backed attachments. A real deployment still needs appropriate HTTPS termination, production secret values, an email provider, and durable attachment storage. Cloud infrastructure is not part of this project’s local development setup. Business-hour SLA calendars are also outside the current scope; SLA targets use elapsed time.

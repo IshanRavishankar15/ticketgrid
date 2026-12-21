@@ -179,6 +179,42 @@ def test_agent_can_filter_and_update_ticket_and_requester_cannot_mutate(ticket_c
     )
 
 
+def test_assignment_filters_and_ordering_are_applied(ticket_context):
+    (
+        _admin,
+        requester,
+        agent,
+        _other_admin,
+        org,
+        _other_org,
+        _team,
+        _category,
+        unassigned_ticket,
+    ) = ticket_context
+    assigned_ticket = Ticket.objects.create(
+        organization=org,
+        requester=requester,
+        assignee=agent,
+        title="Account recovery",
+        description="Restore access",
+    )
+    client = APIClient()
+    client.force_authenticate(agent)
+
+    unassigned = client.get(
+        reverse("tickets", args=[org.slug]), {"assignee": "unassigned"}
+    )
+    mine = client.get(reverse("tickets", args=[org.slug]), {"assignee": "me"})
+    ordered = client.get(reverse("tickets", args=[org.slug]), {"ordering": "title"})
+
+    assert [item["id"] for item in unassigned.data["results"]] == [unassigned_ticket.id]
+    assert [item["id"] for item in mine.data["results"]] == [assigned_ticket.id]
+    assert [item["title"] for item in ordered.data["results"]] == [
+        "Account recovery",
+        "VPN access",
+    ]
+
+
 def test_ticket_and_related_data_are_scoped_to_active_organization(ticket_context):
     (
         _admin,

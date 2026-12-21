@@ -62,18 +62,30 @@ function TicketListContent({ slug }: { slug: string }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [ordering, setOrdering] = useState("-updated_at");
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [view, setView] = useState<"list" | "board">("list");
   const params = useMemo(
-    () => new URLSearchParams({ page: String(page), ordering: "-updated_at" }),
-    [page],
+    () => new URLSearchParams({ page: String(page), ordering }),
+    [page, ordering],
   );
   if (search.trim()) params.set("search", search.trim());
   if (status) params.set("status", status);
   if (priority) params.set("priority", priority);
+  if (assignee) params.set("assignee", assignee);
   const tickets = useQuery({
-    queryKey: ["tickets", slug, page, search, status, priority],
+    queryKey: [
+      "tickets",
+      slug,
+      page,
+      search,
+      status,
+      priority,
+      assignee,
+      ordering,
+    ],
     queryFn: () => api<TicketPage>(`/api/orgs/${slug}/tickets/?${params}`),
     enabled: Boolean(organization),
   });
@@ -162,6 +174,39 @@ function TicketListContent({ slug }: { slug: string }) {
               {pretty(item)}
             </option>
           ))}
+        </select>
+        {organization.role !== "requester" && (
+          <select
+            aria-label="Filter by assignment"
+            value={assignee}
+            onChange={(event) => {
+              setAssignee(event.target.value);
+              setPage(1);
+            }}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          >
+            <option value="">All assignments</option>
+            <option value="unassigned">Unassigned</option>
+            <option value="me">Assigned to me</option>
+          </select>
+        )}
+        <select
+          aria-label="Sort tickets"
+          value={ordering}
+          onChange={(event) => {
+            setOrdering(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+        >
+          <option value="-updated_at">Recently updated</option>
+          <option value="updated_at">Least recently updated</option>
+          <option value="-created_at">Newest created</option>
+          <option value="created_at">Oldest created</option>
+          <option value="title">Title A–Z</option>
+          <option value="-title">Title Z–A</option>
+          <option value="priority">Priority</option>
+          <option value="status">Status</option>
         </select>
       </div>
       {tickets.isLoading ? (

@@ -21,14 +21,20 @@ jobs:
         run: docker compose up --build -d --wait --wait-timeout 180
       - name: Check Django configuration
         run: docker compose exec -T backend python manage.py check
+      - name: Check migration drift
+        run: docker compose exec -T backend python manage.py makemigrations --check --dry-run
       - name: Run backend tests
         run: docker compose exec -T backend pytest -q
       - name: Lint backend
         run: docker compose exec -T backend ruff check .
+      - name: Check backend formatting
+        run: docker compose exec -T backend ruff format --check .
       - name: Lint frontend
         run: docker compose exec -T frontend npm run lint
       - name: Check frontend formatting
         run: docker compose exec -T frontend npm run format:check
+      - name: Check E2E test formatting
+        run: docker compose exec -T frontend npx prettier --check 'e2e/**/*.{ts,mjs}'
       - name: Type-check frontend
         run: docker compose exec -T frontend npm run typecheck
       - name: Run frontend component tests

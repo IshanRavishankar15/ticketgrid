@@ -62,10 +62,33 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
     .click();
 
   await expect(page).toHaveURL(new RegExp(`/workspace/${slug}/tickets/\\d+$`));
+  const ticketUrl = page.url();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.getByRole("link", { name: /all tickets/i }).click();
+  await page.getByLabel("Filter by assignment").selectOption("unassigned");
+  await expect(
+    page.getByRole("link", { name: new RegExp(title) }),
+  ).toBeVisible();
+  await page.getByLabel("Sort tickets").selectOption("title");
+  await expect(page.getByLabel("Sort tickets")).toHaveValue("title");
+  await page.getByRole("link", { name: new RegExp(title) }).click();
+  await page.getByLabel("Assignee").selectOption({ label: "Taylor E2E" });
+  await expect(page.getByLabel("Assignee")).not.toHaveValue("");
   await page.getByLabel("Write a comment").fill(comment);
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText(comment)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send comment" }),
+  ).toBeVisible();
+  const internalNoteToggle = page.getByLabel(
+    "Internal note (visible to support members)",
+  );
+  await internalNoteToggle.check();
+  await expect(internalNoteToggle).toBeChecked();
+  const internalNote = `Reviewed the access request ${suffix}.`;
+  await page.getByLabel("Write a comment").fill(internalNote);
+  await page.getByRole("button", { name: "Add internal note" }).click();
+  await expect(page.getByText(internalNote)).toBeVisible();
 
   await page.getByLabel("Status").selectOption("open");
   await expect(page.getByLabel("Status")).toHaveValue("open");
@@ -91,6 +114,8 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
   await expect(page.getByText("Taylor", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await page.goto(ticketUrl);
+  await expect(page).toHaveURL(/\/login/);
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill("Secure-E2E-Password-123!");
   await page.getByRole("button", { name: "Sign in" }).click();
