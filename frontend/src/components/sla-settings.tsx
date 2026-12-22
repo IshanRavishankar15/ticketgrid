@@ -61,7 +61,7 @@ function SLASettingsContent({ slug }: { slug: string }) {
     onError: (reason) => setError(errorMessage(reason)),
   });
   if (query.isLoading || user.isLoading)
-    return <Loading label="Loading SLA policies" />;
+    return <Loading label="Loading SLA Policies" />;
   if (!organization || organization.role !== "org_admin") {
     return (
       <WorkspaceFrame slug={slug}>
@@ -98,11 +98,11 @@ function SLASettingsContent({ slug }: { slug: string }) {
   return (
     <WorkspaceFrame slug={slug}>
       <div className="max-w-4xl">
-        <p className="text-sm font-medium text-indigo-600">
+        <p className="text-xs font-semibold uppercase tracking-[.14em] text-indigo-600">
           Workspace settings
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-          SLA policies
+          SLA Policies
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
           Set elapsed-time response and resolution targets by priority. Existing
@@ -191,7 +191,7 @@ function SLASettingsContent({ slug }: { slug: string }) {
           disabled={save.isPending || policies.length !== priorities.length}
           className="tg-button tg-button-primary mt-5"
         >
-          {save.isPending ? "Saving…" : "Save SLA policies"}
+          {save.isPending ? "Saving…" : "Save SLA Policies"}
         </button>
       </div>
     </WorkspaceFrame>

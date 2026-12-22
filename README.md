@@ -1,85 +1,132 @@
 # TicketGrid
 
-TicketGrid is a collaborative service desk for organizations that need one place to receive requests, coordinate support work, communicate with requesters, and track service targets. It is a multi-tenant SaaS-style application built as a modular monolith, with role-aware workspaces and an API that enforces access rules on the server.
+**TicketGrid is a multi-tenant service desk for managing support requests from intake to resolution.** Requesters can submit and follow tickets, support teams can assign and coordinate work, and organization admins can configure workflows and priority-based response and resolution SLAs.
 
-## What it does
+## Overview & Motivation
 
-- **Organizations and access:** Register an organization, invite colleagues, organize support teams, and manage membership roles. A person can have a different role in each organization.
-- **Tickets and workflows:** Create, assign, claim, update, search, filter, sort, paginate, and archive tickets. Each ticket has a built-in status, priority, category, team, and assignee. Organization admins can configure allowed status transitions and role permissions.
-- **Collaboration:** Keep public requester comments and private support notes in the ticket conversation. Mention workspace members, attach supported files, review the activity timeline, and receive in-app notifications.
-- **Real-time updates:** Authorized ticket viewers receive WebSocket events and refresh the affected ticket, conversation, activity, and notification data.
-- **Service levels:** Configure elapsed-time response and resolution targets by priority. Tickets show their deadlines and completion or breach state. Scheduled processing records overdue milestones and notifies support owners and workspace leads/admins.
-- **Analytics:** Workspace dashboards report actual tenant-scoped ticket totals, status and priority distribution, support workload, SLA performance, and average resolution time. Requesters see data for their own tickets.
-- **Concurrency and audit:** Ticket edits use version checks and return a conflict for stale updates. PostgreSQL row locks ensure one winner when agents claim an unassigned ticket. Successful mutations and activity records are committed together.
+When support requests arrive through email, chat, and spreadsheets, it gets harder to tell who owns each issue, what the requester has already been told, and which work needs attention first. I wanted to build something that brings those everyday service desk tasks into one clear place.
 
-## Roles
+TicketGrid gives requesters a way to submit and follow requests, support teams a shared queue for ownership and communication, and admins a way to configure workflows and response and resolution targets. Building those flows also raised the parts I found most interesting: keeping organization data separate, handling two people changing or claiming the same ticket, and tracking SLA deadlines reliably in the background.
 
-| Role | Typical access |
-| --- | --- |
-| Requester | Create requests, view their own requests, comment publicly, and follow progress. |
-| Support agent | View and manage support work, claim and assign tickets, and collaborate with internal notes. |
-| Team lead | Work tickets and review team workload and SLA escalations. |
-| Organization admin | Manage members, invitations, teams, organization settings, workflow rules, and SLA policies. |
+## Screenshots
 
-Permissions are enforced by Django APIs and WebSocket authorization. Hiding a control in the interface is not the security boundary.
+### Landing page
 
-## Architecture
+![TicketGrid landing page](docs/screenshots/landing_page.png)
 
-The browser uses the Next.js App Router interface and calls the Django REST API directly. Django owns sessions, CSRF checks, validation, tenant scoping, and business rules. PostgreSQL is the source of truth. Redis backs Channels and Celery; a Celery worker processes asynchronous tasks and Celery Beat schedules SLA scans.
+Introduces TicketGrid and links to sign-in and workspace creation.
 
-```mermaid
-flowchart LR
-  Browser -->|HTTP, session cookie and CSRF| Web[Next.js]
-  Browser -->|Authorized WebSocket| ASGI[Django ASGI and Channels]
-  Web --> API[Django REST Framework]
-  API --> DB[(PostgreSQL)]
-  API --> Redis[(Redis)]
-  ASGI --> Redis
-  Worker[Celery worker] --> DB
-  Worker --> Redis
-  Beat[Celery Beat] --> Worker
-```
+### How to use guide
 
-The backend is a modular monolith with `accounts`, `organizations`, `tickets`, and `platform_api` Django apps. Tenant-owned data is scoped through organization memberships. Roles live on memberships rather than global user accounts. File metadata is stored in PostgreSQL; local development files live in a persistent Docker volume.
+![TicketGrid guide page](docs/screenshots/guide_page.png)
 
-```mermaid
-erDiagram
-  USER ||--o{ MEMBERSHIP : joins
-  ORGANIZATION ||--o{ MEMBERSHIP : contains
-  ORGANIZATION ||--o{ TEAM : defines
-  TEAM ||--o{ TEAM_MEMBERSHIP : has
-  ORGANIZATION ||--o{ TICKET : owns
-  USER ||--o{ TICKET : requests
-  USER o|--o{ TICKET : assigned
-  TICKET ||--o{ TICKET_ACTIVITY : records
-  TICKET ||--o{ TICKET_COMMENT : discusses
-  TICKET_COMMENT ||--o{ TICKET_ATTACHMENT : includes
-  TICKET ||--o| TICKET_SLA : tracks
-  TICKET_SLA ||--o{ SLA_ESCALATION : escalates
-  USER ||--o{ NOTIFICATION : receives
-```
+Explains the main workflows for requesters, support teams, and admins.
 
-## Run locally
+### Create a workspace
+
+![TicketGrid create workspace page](docs/screenshots/create_workspace_page.png)
+
+Lets a new organization admin register and set up a workspace.
+
+### Workspace overview · Organization admin
+
+![TicketGrid workspace overview](docs/screenshots/overview_page.png)
+
+Summarizes ticket activity, workload, and SLA performance.
+
+### Ticket list · Support agent
+
+![TicketGrid ticket list](docs/screenshots/tickets_list.png)
+
+Searches and filters the support queue to find work.
+
+### Ticket board · Support agent
+
+![TicketGrid ticket board](docs/screenshots/tickets_board.png)
+
+Groups the current ticket results by workflow status.
+
+### Ticket detail · Team lead
+
+![TicketGrid ticket detail](docs/screenshots/ticket_view.png)
+
+Shows ticket ownership, conversation, activity, and service targets.
+
+### Create a ticket · Requester
+
+![TicketGrid create ticket](docs/screenshots/create_ticket.png)
+
+Lets requesters submit a support issue with its priority.
+
+### Workflow rules · Organization admin
+
+![TicketGrid workflow rules](docs/screenshots/workflow_page.png)
+
+Configures allowed status transitions and the roles that can use them.
+
+### SLA policies · Organization admin
+
+![TicketGrid SLA policies](docs/screenshots/sla_page.png)
+
+Sets response and resolution targets for each priority.
+
+### People & Teams · Organization admin
+
+![TicketGrid people and teams, members](docs/screenshots/people&teams_page1.png)
+
+Reviews workspace members and their organization roles.
+
+### People & Teams · Organization admin
+
+![TicketGrid people and teams, team setup](docs/screenshots/people&teams_page2.png)
+
+Manages support teams and team membership.
+## Key Features
+
+- **Organization workspaces:** Membership-based roles and tenant-scoped data; users can hold different roles in different organizations.
+- **Ticket workflow:** Create, search, filter, sort, paginate, assign, claim, update, and archive tickets with status, priority, team, and category.
+- **Collaboration:** Public replies, support-only notes, member mentions, supported file attachments, activity history, and in-app notifications.
+- **Configurable rules:** Organization admins manage allowed transitions and roles for six built-in statuses.
+- **SLA tracking:** Priority-based response and resolution targets, deadlines, completion / breach state, and scheduled escalation processing. Targets use elapsed time.
+- **Live updates and conflict handling:** Authorized viewers receive WebSocket events; stale edits return a conflict instead of silently overwriting newer values.
+- **Analytics:** Workspace ticket totals, status and priority distribution, support workload, SLA performance, and average resolution time; requester data is limited to their own tickets.
+
+## Getting Started
 
 ### Requirements
 
 - Docker Desktop or Docker Engine with Docker Compose v2
 - Git
 
-Python, Node.js, PostgreSQL, Redis, Django, and Celery run in containers; no host runtime installation is required.
+The Compose stack runs the frontend, API, PostgreSQL, Redis, Celery worker, and Celery Beat in containers.
 
-### Start the application
-
-From the repository root, create the local environment file and start the stack:
+### Start locally
 
 ```powershell
 Copy-Item .env.example .env
 docker compose up --build -d --wait
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Django exposes its health endpoint at [http://localhost:8000/api/health/](http://localhost:8000/api/health/) and its PostgreSQL/Redis readiness endpoint at [http://localhost:8000/api/ready/](http://localhost:8000/api/ready/). Compose runs migrations on backend startup. PostgreSQL, Redis, uploads, and frontend build data use named volumes.
+Open [http://localhost:3000](http://localhost:3000). The API health endpoints are [http://localhost:8000/api/health/](http://localhost:8000/api/health/) and [http://localhost:8000/api/ready/](http://localhost:8000/api/ready/). Compose applies Django migrations when the backend starts.
 
-Useful operations:
+### Seed the demo workspace
+
+```powershell
+docker compose exec backend python manage.py seed_demo --password "Choose-a-throwaway-demo-password-123!"
+```
+
+The command is repeatable and creates four accounts, one team, a category, four tickets, and public comments. It sets the supplied password only on accounts it creates; it does not reset existing account passwords.
+
+| Email                        | Role               |
+| ---------------------------- | ------------------ |
+| `admin@ticketgrid.local`     | Organization admin |
+| `agent@ticketgrid.local`     | Support agent      |
+| `lead@ticketgrid.local`      | Team lead          |
+| `requester@ticketgrid.local` | Requester          |
+
+Sign in with the password supplied to the seed command. Use a throwaway local password.
+
+Useful commands:
 
 ```sh
 docker compose ps
@@ -87,89 +134,89 @@ docker compose logs -f backend frontend celery-worker celery-beat
 docker compose down
 ```
 
-`docker compose down` keeps named-volume data. `docker compose down -v` removes it; use that only when you intend to reset local application data.
+`docker compose down` retains named volumes. Add `-v` only when you want to remove local database, Redis, upload, and frontend build data.
 
-### Seed a demo workspace
+## Usage Guide
 
-Once the services are healthy, create repeatable demonstration data with a throwaway password:
+Start at the landing page to create a workspace or sign in. The person registering a workspace becomes its organization admin. After sign-in, choose a workspace; if you belong to one organization, TicketGrid opens it directly. A user's role is attached to each organization membership, so the same person can have different access in different workspaces.
 
-```sh
-docker compose exec backend python manage.py seed_demo --password "Choose-a-throwaway-demo-password-123!"
+The **Overview** page gives a quick read on ticket totals, active and unassigned work, status and priority mix, workload, SLA compliance, and average resolution time. Requester analytics only include that requester's own tickets. From there, **Tickets** is the working queue: search ticket details, filter by status and priority, and sort or paginate results. Support members also have filters for unassigned tickets and their own assignments. The list and board views use the same filters and pagination, with the board showing the current result page.
+
+Requesters use **Create ticket** to submit a title, description, and priority, then open their own requests to check status, activity, public replies, and response or resolution deadlines. They can add public comments with information the support team needs. Their organization-scoped access is limited to their own tickets, and internal support notes are not visible to them.
+
+Support agents and team leads can open tickets to claim unassigned work or update its assignee, team, category, priority, and status. Public comments keep the requester in the conversation; internal notes give support colleagues a private place to coordinate. Support members can mention colleagues and attach PDF, TXT, PNG, or JPG files (up to 10 MB each, with up to five files per comment). The activity timeline records changes, while notifications provide a route back to affected tickets. Team leads can also review workload and SLA escalations in workspace reporting.
+
+Organization admins use **People & Teams** to invite colleagues, assign organization roles, create teams, and manage team membership. Invitations are single-use and expire after seven days. **Workflow Rules** controls which transitions between the six built-in statuses are allowed and which support roles can make them. **SLA Policies** sets enabled response and resolution targets for Low, Normal, High, and Urgent priorities. Targets use elapsed time around the clock; policy values apply to new tickets and tickets whose priority changes, while editing a policy does not rewrite existing deadlines.
+
+When a ticket changes after someone has opened it, the update is rejected as stale and the interface refreshes the latest ticket so the user can review and retry. This avoids silently replacing another person's work.
+
+## Tech Stack
+
+| Area              | Technologies                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Frontend          | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, TanStack Query, React Hook Form, Zod, Recharts |
+| API and domain    | Python, Django, Django REST Framework                                                                       |
+| Real time         | Django Channels, Daphne, Redis channel layer                                                                |
+| Persistence       | PostgreSQL 16                                                                                               |
+| Background work   | Celery, Celery Beat, Redis                                                                                  |
+| Local environment | Docker Compose                                                                                              |
+| Quality           | pytest, Ruff, Vitest, Testing Library, Playwright, ESLint, TypeScript                                       |
+
+## System Architecture
+
+TicketGrid uses a browser frontend and a Django REST API. The API is organized as a modular monolith, with `accounts`, `organizations`, and `tickets` Django apps. The frontend calls REST endpoints under `/api/`: authentication and profile routes live under `/api/auth/`, organization resources under `/api/orgs/{slug}/`, and ticket, analytics, workflow, SLA, and notification resources under the organization path. Requests use Django session authentication; state-changing requests use CSRF protection. The frontend sends the session cookie and CSRF token when communicating with the API.
+
+For organization data, Django resolves an active membership for the requested organization and checks the member's role and ticket access in the API. Requesters are limited to their own tickets, while support and admin capabilities are checked server-side. PostgreSQL stores users, memberships, tickets, comments, activity, notifications, workflow rules, and SLA state. It is the source of truth for both REST responses and background processing.
+
+For live ticket changes, an authenticated WebSocket connection is authorized against the organization membership and ticket. Django Channels publishes small events through Redis; connected clients then refetch the relevant REST data. This keeps REST as the canonical source while letting other viewers know that a ticket changed. Redis also backs Celery's broker and result backend. Celery Beat schedules SLA monitoring each minute, and Celery workers check due response and resolution milestones, record breaches, and create escalation notifications.
+
+```mermaid
+flowchart LR
+  Browser[Next.js browser client] -->|HTTP: session + CSRF| API[Django REST Framework]
+  Browser -->|Authorized WebSocket| ASGI[Daphne + Channels]
+  API --> DB[(PostgreSQL)]
+  API --> Redis[(Redis)]
+  ASGI --> Redis
+  Beat[Celery Beat] --> Worker[Celery worker]
+  Worker --> DB
+  Worker --> Redis
 ```
 
-This idempotent command creates or refreshes the TicketGrid Demo organization, a support team, category, four tickets in different states, and public comments. It creates four accounts when they do not exist:
+Memberships store organization roles, so permissions are checked in the API rather than relying on hidden interface controls. Ticket mutations write activity records with the change. Version checks reject stale edits, while PostgreSQL row locks serialize claims on unassigned tickets.
 
-| Email | Role in TicketGrid Demo |
-| --- | --- |
-| `admin@ticketgrid.local` | Organization admin |
-| `agent@ticketgrid.local` | Support agent |
-| `lead@ticketgrid.local` | Team lead |
-| `requester@ticketgrid.local` | Requester |
+## Engineering Decisions & Challenges
 
-The supplied password is set only on accounts created by the command; existing passwords are not changed. Do not reuse a personal or production password.
+- **Tenant boundaries:** People can work in more than one organization, so a single role attached to a user would be too broad. TicketGrid stores roles on organization memberships and checks the active membership in organization-scoped API requests. That lets the same person be an agent in one workspace and a requester in another, while keeping access checks alongside the data they protect.
+- **Concurrent work:** A ticket can be open in several people's browsers at once. Updates include an expected version and return HTTP 409 when the ticket has changed, giving the person a chance to refresh and review before trying again. Claiming has a different race: two agents should not both take an unassigned ticket. PostgreSQL row-level locking makes that operation serialize, so one claim can win cleanly.
+- **Configurable workflow:** Different support teams may want different status paths and permissions. Admins can allow or block transitions between the six built-in statuses and choose which support roles can make each allowed transition. The API checks those rules when a ticket changes, which means the settings are enforced beyond what the interface happens to display.
+- **Practical realtime:** A WebSocket event does not need to duplicate the whole ticket payload. TicketGrid sends an authorized event when a ticket changes, and the client refetches the current data from REST. This keeps the event lightweight and leaves the API as the canonical place for the data and its access checks.
+- **Reliable SLA processing:** Scheduled deadline checks can overlap, and database errors can interrupt a run. Celery retries transient database errors with bounded backoff; each processing pass locks the ticket and SLA rows, and a database uniqueness constraint allows only one escalation per SLA milestone. Together, these safeguards make retries safer and prevent duplicate escalation notifications.
 
-## User guide
+## Deployment & Production Considerations
 
-### Create an account or sign in
+The existing Docker Compose setup packages the frontend, Django API, PostgreSQL, Redis, Celery worker, and scheduler as separate services, which provides a straightforward starting point for deploying those components to cloud container hosting. The repository provides local container orchestration, migrations on backend startup, health checks, and environment-based settings; it does not include a hosted deployment or cloud infrastructure configuration. A production setup would still need chosen hosting and networking, managed or persistent PostgreSQL and Redis, durable attachment storage, production secrets and allowed-origin settings, HTTPS termination with secure cookie settings, and a real email delivery provider. Local development currently uses console email and a volume for uploads.
 
-Choose **Create workspace** on the landing page. Registration asks for your name, work email, organization name, and password; the creator becomes that organization’s admin. Existing users can sign in, sign out, request a password reset, and use the emailed reset link. In local development, reset and invitation links are printed in the backend logs:
+## Testing & Reliability
 
-```sh
-docker compose logs -f backend
-```
+Tests cover authentication and password reset, invitations, tenant isolation and role access, ticket workflow and stale-version conflicts, comments and attachment permissions, WebSocket access and delivery, SLA behavior, and repeatable demo seeding. PostgreSQL tests exercise concurrent ticket claims and SLA processing. Frontend unit tests cover authentication validation and feedback states; Playwright covers public flows and an admin workflow through ticket creation, collaboration, analytics, team and invitation management, and workflow settings. These checks target the authorization, concurrency, and end-to-end paths where regressions would affect real support work.
 
-### Open a workspace
-
-After signing in, open a workspace from the workspace chooser. If you belong to one organization, TicketGrid opens it directly. Users can belong to multiple organizations and hold different roles in each.
-
-### Work with tickets
-
-Open **Tickets** to search by ticket details, filter by status and priority, and (for support members) filter to unassigned tickets or tickets assigned to you. Use the sort menu to order by update time, creation time, title, priority, or status. List and Kanban views share the filters and pagination; each board column represents tickets on the current result page.
-
-Select **Create ticket** to enter a title, description, and priority. Open a ticket to review its history and SLA deadlines. Support members can claim an unassigned ticket or set its status, priority, assignee, team, and category. Requesters can follow their own requests and add public replies. Support members can add internal notes, mention support colleagues, and attach PDF, TXT, PNG, or JPG files (up to 10 MB each).
-
-Status changes are checked against the organization’s workflow rules. If another user changed a ticket after it was loaded, the API returns a conflict rather than silently replacing the newer values; the interface refreshes the ticket so the user can retry with current data.
-
-### Manage people and settings
-
-Organization admins can open **People & teams** to invite members, change roles, create teams, and manage team members. Invitations are single-use and expire after seven days. The local console email backend prints invitation links in backend logs; production email delivery is outside the local development configuration.
-
-Admins can use **Workflow rules** to allow or block transitions between the six built-in statuses and choose the roles allowed to make each transition. **SLA policies** configures response and resolution targets by priority. Targets use elapsed UTC time (24 hours a day, seven days a week). Policy values are snapshotted for new tickets and tickets whose priority changes; existing deadlines are not silently rewritten when a policy is edited.
-
-### Read dashboards and notifications
-
-The workspace overview shows counts and charts calculated from authorized application data. Requester views are restricted to their own tickets. Notifications are available from the workspace navigation and are scoped to the signed-in member and organization.
-
-## API and operational behavior
-
-- Authentication endpoints: `/api/auth/csrf/`, `/api/auth/register/`, `/api/auth/login/`, `/api/auth/logout/`, `/api/auth/me/`, `/api/auth/profile/`, and password-reset request/confirmation routes.
-- Organization resources are under `/api/orgs/{slug}/`; ticket list/detail routes are under `/api/orgs/{slug}/tickets/`.
-- Ticket list supports `search`, `status`, `priority`, `assignee=me|unassigned`, `ordering`, and page-number pagination. Supported ordering fields are `updated_at`, `created_at`, `priority`, `status`, and `title` (prefix with `-` for descending order).
-- Ticket updates include `expected_version`; stale versions return HTTP 409. Claim operations lock the ticket row in PostgreSQL.
-- WebSockets use `/ws/orgs/{slug}/tickets/{id}/`. Events carry an event type; clients refetch REST data after authorized events.
-- Celery Beat schedules SLA monitoring every minute. Processing locks ticket and SLA rows, retries transient database errors with bounded backoff, and uses a unique escalation constraint to prevent duplicates.
-- Attachments are served through an authenticated download endpoint. Requesters cannot access internal notes or files attached to them.
-
-## Tests and quality checks
-
-Run the checks inside containers:
+Run the main suites and checks in containers:
 
 ```sh
-docker compose exec backend python manage.py check
-docker compose exec backend python manage.py makemigrations --check --dry-run
-docker compose exec backend ruff check .
-docker compose exec backend ruff format --check .
 docker compose exec backend pytest -q
-docker compose exec frontend npm run lint
-docker compose exec frontend npm run typecheck
-docker compose exec frontend npm run format:check
+docker compose exec backend ruff check .
 docker compose exec frontend npm run test
-docker compose exec frontend npm run build
+docker compose exec frontend npm run typecheck
 docker compose --profile testing run --rm e2e
 ```
 
-Backend tests include authentication and password reset, invitation lifecycle, tenant isolation, role authorization, workflow validation, stale update conflicts, comments and attachment permissions, WebSocket access and delivery, SLA policy behavior, and real simultaneous PostgreSQL ticket-claim and SLA-processing tests. Frontend tests cover accessible feedback states and authentication form validation/error behavior. Playwright tests exercise the landing and registration screens plus an end-to-end admin workflow through ticket creation, assignment filtering and sorting, collaboration, analytics, team/invitation management, sign-out, and sign-in.
+## What I Learned
 
-## Configuration and scope
+Working through TicketGrid made me more careful about where authorization belongs: it has to follow the organization membership through the API and into each data query, not stop at what a screen shows. I also got a clearer feel for how transactions, version checks, and row locks fit together when changes happen at the same time.
 
-`.env.example` documents local settings. `.env` and secrets should not be committed. Local defaults use Django’s console email backend and local volume-backed attachments. A real deployment still needs appropriate HTTPS termination, production secret values, an email provider, and durable attachment storage. Cloud infrastructure is not part of this project’s local development setup. Business-hour SLA calendars are also outside the current scope; SLA targets use elapsed time.
+I came away appreciating how much useful behavior can come from keeping rules in the right place. Workflow settings let an organization adapt its process while the backend still enforces it, and the SLA worker taught me to think about retries and partial failures as normal cases to design for. Writing tests around those paths helped me understand the guarantees the code is meant to provide.
+
+---
+
+<p align="center"><strong>Developed by Ishan Ravishankar</strong></p>
+

@@ -19,6 +19,26 @@ export function useCurrentUser() {
   });
 }
 
+export function RedirectIfAuthenticated({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const current = useCurrentUser();
+  const router = useRouter();
+  const organization = current.data?.user.organizations[0];
+
+  React.useEffect(() => {
+    if (current.data) {
+      router.replace(
+        organization ? `/workspace/${organization.slug}` : "/workspace",
+      );
+    }
+  }, [current.data, organization, router]);
+
+  return <>{children}</>;
+}
+
 export function WorkspaceGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const current = useCurrentUser();
@@ -34,9 +54,11 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
 export function WorkspaceFrame({
   slug,
   children,
+  showWorkspaceNavigation = true,
 }: {
   slug?: string;
   children: React.ReactNode;
+  showWorkspaceNavigation?: boolean;
 }) {
   const current = useCurrentUser();
   const router = useRouter();
@@ -191,12 +213,12 @@ export function WorkspaceFrame({
                 {firstName}
               </span>
             </summary>
-            <div className="tg-header-popover absolute right-0 z-30 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+            <div className="tg-header-popover absolute right-0 z-30 mt-2 w-32 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
               <button
                 aria-label={
                   logoutMutation.isPending ? "Signing out" : "Sign out"
                 }
-                className="tg-button tg-button-quiet w-full justify-start px-3 text-sm"
+                className="tg-button tg-button-quiet min-h-8 w-full justify-start px-2 text-xs"
                 disabled={logoutMutation.isPending}
                 onClick={() => logoutMutation.mutate()}
                 type="button"
@@ -207,8 +229,14 @@ export function WorkspaceFrame({
           </details>
         </div>
       </header>
-      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8">
-        {selected && (
+      <div
+        className={
+          showWorkspaceNavigation
+            ? "mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8"
+            : "mx-auto max-w-7xl"
+        }
+      >
+        {showWorkspaceNavigation && selected && (
           <nav
             aria-label="Mobile workspace navigation"
             className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-slate-200 bg-white/95 px-2 py-2 shadow-lg backdrop-blur md:hidden"
@@ -240,7 +268,14 @@ export function WorkspaceFrame({
               className={`rounded-lg px-3 py-2 text-xs font-semibold ${pathname === `/workspace/${slug}/settings` ? "bg-indigo-50 text-indigo-700" : "text-slate-500"}`}
               href={`/workspace/${slug}/settings`}
             >
-              People
+              People &amp; Teams
+            </Link>
+            <Link
+              aria-current={pathname === "/how-to-use" ? "page" : undefined}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold ${pathname === "/how-to-use" ? "bg-indigo-50 text-indigo-700" : "text-slate-500"}`}
+              href="/how-to-use"
+            >
+              Help
             </Link>
             {selected.role === "org_admin" && (
               <Link
@@ -252,7 +287,7 @@ export function WorkspaceFrame({
             )}
           </nav>
         )}
-        {selected && (
+        {showWorkspaceNavigation && selected && (
           <aside className="hidden w-56 shrink-0 md:block">
             <p className="truncate px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
               {selected.name}
@@ -275,7 +310,7 @@ export function WorkspaceFrame({
                   className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname === `/workspace/${slug}/workflow` ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
                   href={`/workspace/${slug}/workflow`}
                 >
-                  Workflow rules
+                  Workflow Rules
                 </Link>
               )}
               {selected.role === "org_admin" && (
@@ -283,19 +318,37 @@ export function WorkspaceFrame({
                   className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname === `/workspace/${slug}/sla` ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
                   href={`/workspace/${slug}/sla`}
                 >
-                  SLA policies
+                  SLA Policies
                 </Link>
               )}
               <Link
-                className="block rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-white"
+                aria-current={
+                  slug && pathname === `/workspace/${slug}/settings`
+                    ? "page"
+                    : undefined
+                }
+                className={`block rounded-lg px-3 py-2.5 text-sm ${slug && pathname === `/workspace/${slug}/settings` ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
                 href={`/workspace/${slug}/settings`}
               >
-                People &amp; teams
+                People &amp; Teams
+              </Link>
+              <Link
+                aria-current={pathname === "/how-to-use" ? "page" : undefined}
+                className={`block rounded-lg px-3 py-2.5 text-sm ${pathname === "/how-to-use" ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-white"}`}
+                href="/how-to-use"
+              >
+                How to use TicketGrid
               </Link>
             </nav>
           </aside>
         )}
-        <main className="min-w-0 flex-1 pb-16 md:pb-0">{children}</main>
+        <main
+          className={
+            showWorkspaceNavigation ? "min-w-0 flex-1 pb-16 md:pb-0" : "min-w-0"
+          }
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

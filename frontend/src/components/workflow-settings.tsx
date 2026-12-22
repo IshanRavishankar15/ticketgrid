@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -69,7 +68,7 @@ function WorkflowSettingsContent({ slug }: { slug: string }) {
       }),
     onSuccess: (value) => {
       client.setQueryData(["workflow", slug], value);
-      setNotice("Workflow rules saved.");
+      setNotice("Workflow Rules saved.");
       setError("");
     },
     onError: (reason) => setError(errorMessage(reason)),
@@ -91,7 +90,7 @@ function WorkflowSettingsContent({ slug }: { slug: string }) {
     return (
       <WorkspaceFrame slug={slug}>
         <InlineError>
-          Organization admin access is required to configure workflow rules.
+          Organization admin access is required to configure Workflow Rules.
         </InlineError>
       </WorkspaceFrame>
     );
@@ -103,19 +102,13 @@ function WorkflowSettingsContent({ slug }: { slug: string }) {
     );
   return (
     <WorkspaceFrame slug={slug}>
-      <Link
-        href={`/workspace/${slug}`}
-        className="text-sm font-medium text-slate-500 hover:text-indigo-600"
-      >
-        ← Workspace
-      </Link>
-      <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[.14em] text-indigo-600">
             Organization settings
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            Workflow rules
+            Workflow Rules
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
             Choose which status changes support roles can make. Changes take

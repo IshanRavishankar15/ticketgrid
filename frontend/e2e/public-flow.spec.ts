@@ -5,12 +5,99 @@ test("public landing page links to account creation", async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: /good support starts with shared context/i,
+      name: /support work,?\s*clear from start to finish/i,
     }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Create workspace" }).click();
+  await expect(page.getByText("A collaborative service desk")).toBeVisible();
+  await expect(page.getByText("Illustrative sample data")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Create workspace", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("navigation", { name: "Footer navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", {
+        name: "How to use",
+        exact: true,
+      }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: /Explore the user guide/ }).click();
+  await expect(page).toHaveURL(/\/how-to-use$/);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", {
+        name: "How to use",
+        exact: true,
+      }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "How to use TicketGrid" }),
+  ).toBeVisible();
+  await expect(page.locator("header")).toHaveClass(/sticky/);
+  await page.evaluate(() => window.scrollTo(0, 1000));
+  const publicHeaderBottom = await page
+    .locator("header")
+    .evaluate((element) => element.getBoundingClientRect().bottom);
+  const publicContentsTop = await page
+    .getByRole("navigation", { name: "Guide contents" })
+    .evaluate((element) => element.getBoundingClientRect().top);
+  expect(publicContentsTop).toBeGreaterThanOrEqual(publicHeaderBottom);
+  await expect(
+    page.getByRole("link", { name: "Back to TicketGrid home" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: /Explore the user guide/ }).click();
+  await page.getByRole("link", { name: "For requesters" }).click();
+  await expect(page).toHaveURL(/\/how-to-use#requester$/);
+  await expect(
+    page.getByRole("heading", { name: "Submit a request and follow progress" }),
+  ).toBeVisible();
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Create workspace" })
+    .click();
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByLabel("Organization", { exact: true })).toBeVisible();
+});
+
+test("guide back routes signed-out visitors to the landing page", async ({
+  page,
+}) => {
+  await page.goto("/how-to-use");
+  await expect(
+    page.getByRole("heading", { name: "How to use TicketGrid" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("guide navigation is available on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/how-to-use");
+  await expect(
+    page.getByRole("heading", { name: "How to use TicketGrid" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Guide contents" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Guide contents" }),
+  ).toHaveClass(/lg:top-24/);
+  await expect(
+    page.getByRole("navigation", { name: "Guide contents" }),
+  ).toHaveClass(/lg:max-h-\[calc\(100vh-6rem\)\]/);
+  await expect(
+    page.getByRole("link", { name: "Create workspace" }),
+  ).toBeVisible();
 });
 
 test("registration form exposes its required fields", async ({ page }) => {
@@ -41,6 +128,62 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
   const slug = new URL(page.url()).pathname.split("/").at(-1);
   expect(slug).toBeTruthy();
   await expect(page.getByRole("heading", { name: organization })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/workspace/${slug}/tickets`);
+  await expect(page.getByRole("heading", { name: "Tickets" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Mobile workspace navigation" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Help", exact: true }).click();
+  await expect(page).toHaveURL(/\/how-to-use$/);
+  await expect(
+    page.getByRole("heading", { name: "How to use TicketGrid" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Mobile workspace navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(`summary[aria-label="Profile menu for Taylor"]`),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation" }),
+  ).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 1000));
+  const workspaceHeaderBottom = await page
+    .locator("header")
+    .evaluate((element) => element.getBoundingClientRect().bottom);
+  const workspaceContentsTop = await page
+    .getByRole("navigation", { name: "Guide contents" })
+    .evaluate((element) => element.getBoundingClientRect().top);
+  expect(workspaceContentsTop).toBeGreaterThanOrEqual(workspaceHeaderBottom);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(new RegExp(`/workspace/${slug}$`));
+
+  const directGuidePage = await page.context().newPage();
+  await directGuidePage.setViewportSize({ width: 390, height: 844 });
+  await directGuidePage.goto("/how-to-use");
+  await expect(
+    directGuidePage.getByRole("heading", { name: "How to use TicketGrid" }),
+  ).toBeVisible();
+  await expect(
+    directGuidePage.getByRole("navigation", { name: "Guide contents" }),
+  ).toHaveClass(/lg:top-24/);
+  await expect(
+    directGuidePage.getByRole("navigation", {
+      name: "Mobile workspace navigation",
+    }),
+  ).toHaveCount(0);
+  await expect(
+    directGuidePage.locator('summary[aria-label="Profile menu for Taylor"]'),
+  ).toBeVisible();
+  await directGuidePage.getByRole("button", { name: "Back" }).click();
+  await expect(directGuidePage).toHaveURL(new RegExp(`/workspace/${slug}$`));
+  await directGuidePage.close();
+
   const notificationsToggle = page.locator(
     'summary[aria-label="Notifications"]',
   );
@@ -95,7 +238,10 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
 
-  await page.getByRole("link", { name: "People & teams" }).click();
+  await page.getByRole("link", { name: "People & Teams" }).click();
+  await expect(
+    page.getByRole("link", { name: "People & Teams" }),
+  ).toHaveAttribute("aria-current", "page");
   const team = `Service Desk ${suffix}`;
   await page.getByPlaceholder("Team name").fill(team);
   await page
@@ -109,9 +255,17 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
   await page.getByLabel("Invited role").selectOption("agent");
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByText(invitedEmail)).toBeVisible();
+  await page.getByRole("link", { name: "Workflow Rules" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Workflow Rules" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "← Workspace" })).toHaveCount(0);
 
   await page.locator('summary[aria-label="Profile menu for Taylor"]').click();
   await expect(page.getByText("Taylor", { exact: true })).toBeVisible();
+  await expect(
+    page.locator('summary[aria-label="Profile menu for Taylor"] + div'),
+  ).toHaveClass(/w-32/);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto(ticketUrl);
@@ -121,4 +275,10 @@ test("an admin can register, create a ticket, collaborate, and update its workfl
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(new RegExp(`/workspace/${slug}$`));
   await expect(page.getByRole("heading", { name: organization })).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`/workspace/${slug}$`));
+  await page.goto("/login");
+  await expect(page).toHaveURL(new RegExp(`/workspace/${slug}$`));
+  await page.goto("/register");
+  await expect(page).toHaveURL(new RegExp(`/workspace/${slug}$`));
 });

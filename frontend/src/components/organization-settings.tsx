@@ -236,7 +236,7 @@ function OrganizationSettingsContent({ slug }: { slug: string }) {
             Organization settings
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            People &amp; teams
+            People &amp; Teams
           </h1>
           <p className="mt-2 text-sm text-slate-500">
             Manage access to {organizationQuery.data?.name ?? slug}.

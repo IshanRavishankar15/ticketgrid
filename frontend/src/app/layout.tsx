@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TicketGrid | Service desk, in sync",
   description:
-    "A collaborative workspace for service requests and support teams.",
+    "TicketGrid helps organizations receive service requests, coordinate support work, and keep requesters informed from intake to resolution.",
 };
 
 export default function RootLayout({
